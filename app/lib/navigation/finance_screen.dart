@@ -12,6 +12,7 @@ import 'finance/add_edit_transaction_sheet.dart';
 import 'finance/budget_sheet.dart';
 import 'finance/category_icon_helper.dart';
 import 'finance/finance_preset.dart';
+import 'finance/mutual_funds_section.dart';
 import 'finance/reconcile_wizard_screen.dart';
 import 'finance/salary_budget_planner_dialog.dart';
 import 'finance/salary_day_service.dart';
@@ -37,7 +38,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _loadCustomPresets();
     _loadSalaryDayState();
   }
@@ -369,10 +370,13 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           tabs: const [
             Tab(text: 'Accounts', icon: Icon(Icons.account_balance_wallet_outlined)),
             Tab(text: 'Transactions', icon: Icon(Icons.receipt_long_outlined)),
-            Tab(text: 'Budgets & Insights', icon: Icon(Icons.pie_chart_outline)),
+            Tab(text: 'Budgets', icon: Icon(Icons.pie_chart_outline)),
+            Tab(text: 'Investments', icon: Icon(Icons.trending_up_rounded)),
           ],
         ),
       ),
@@ -642,6 +646,13 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                         budgets,
                         monthlySpending,
                         cashflow,
+                      ),
+
+                      // TAB 4: MUTUAL FUNDS & SIPs
+                      MutualFundsTab(
+                        currencySymbol: accounts.isNotEmpty
+                            ? accounts.first.currencySymbol
+                            : '₹',
                       ),
                     ],
                   ),
