@@ -60,6 +60,56 @@ class _MutualFundsTabState extends State<MutualFundsTab> {
     }
   }
 
+  Future<void> _manualLog(MutualFundHolding h) async {
+    final ctrl = TextEditingController();
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Log Investment · ${h.name}'),
+        content: TextField(
+          key: const Key('mfManualAmountField'),
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Amount (${widget.currencySymbol})',
+            hintText: 'e.g. 5000',
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirmMfManualBtn'),
+            onPressed: () {
+              final val = double.tryParse(ctrl.text.trim());
+              if (val != null && val > 0) {
+                Navigator.pop(ctx, val);
+              }
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (amount == null) return;
+    await _service.addManualInvestment(h, amount);
+    await _load();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Added ${widget.currencySymbol}${amount.toStringAsFixed(0)} to ${h.name}',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _delete(MutualFundHolding h) async {
     await _service.delete(h.id);
     await _load();
@@ -263,26 +313,37 @@ class _MutualFundsTabState extends State<MutualFundsTab> {
                               ),
                             ],
                           ),
-                          if (h.monthlySip > 0)
-                            logged
-                                ? Chip(
-                                    avatar: const Icon(
-                                      Icons.check_circle,
-                                      size: 16,
-                                      color: Colors.green,
-                                    ),
-                                    label: const Text(
-                                      'SIP Logged',
-                                      style: TextStyle(fontSize: 11.5),
-                                    ),
-                                  )
-                                : FilledButton.tonal(
-                                    key: Key('log-sip-${h.id}'),
-                                    onPressed: () => _logSip(h),
-                                    child: Text(
-                                      'Log $sym${h.monthlySip.toStringAsFixed(0)} SIP',
-                                    ),
-                                  ),
+                          Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              OutlinedButton(
+                                key: Key('manual-mf-${h.id}'),
+                                onPressed: () => _manualLog(h),
+                                child: const Text('+ Log'),
+                              ),
+                              if (h.monthlySip > 0)
+                                logged
+                                    ? Chip(
+                                        avatar: const Icon(
+                                          Icons.check_circle,
+                                          size: 16,
+                                          color: Colors.green,
+                                        ),
+                                        label: const Text(
+                                          'SIP Logged',
+                                          style: TextStyle(fontSize: 11.5),
+                                        ),
+                                      )
+                                    : FilledButton.tonal(
+                                        key: Key('log-sip-${h.id}'),
+                                        onPressed: () => _logSip(h),
+                                        child: Text(
+                                          'Log $sym${h.monthlySip.toStringAsFixed(0)} SIP',
+                                        ),
+                                      ),
+                            ],
+                          ),
                         ],
                       ),
                     ],

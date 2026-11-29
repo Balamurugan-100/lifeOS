@@ -137,4 +137,18 @@ class MutualFundsService {
     await upsert(updated);
     return updated;
   }
+
+  /// Manually logs a lump-sum or extra investment amount for [holding].
+  Future<MutualFundHolding> addManualInvestment(
+    MutualFundHolding holding,
+    double amount,
+  ) async {
+    if (amount <= 0) return holding;
+    final updated = holding.copyWith(
+      investedAmount: holding.investedAmount + amount,
+      currentValue: holding.currentValue + amount,
+    );
+    await upsert(updated);
+    return updated;
+  }
 }
