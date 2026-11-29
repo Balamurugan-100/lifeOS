@@ -778,11 +778,16 @@ class _HabitDialog extends StatefulWidget {
   State<_HabitDialog> createState() => _HabitDialogState();
 }
 
+enum _HabitFreqMode { daily, weekly, custom }
+
 class _HabitDialogState extends State<_HabitDialog> {
   final TextEditingController _controller = TextEditingController();
-  ScheduleType _type = ScheduleType.daily;
+  _HabitFreqMode _mode = _HabitFreqMode.daily;
   final Set<int> _days = {DateTime.monday, DateTime.tuesday, DateTime.wednesday, DateTime.thursday, DateTime.friday};
   String? _errorText;
+
+  ScheduleType get _type =>
+      _mode == _HabitFreqMode.daily ? ScheduleType.daily : ScheduleType.weekly;
 
   @override
   void dispose() {
@@ -835,14 +840,21 @@ class _HabitDialogState extends State<_HabitDialog> {
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
-            SegmentedButton<ScheduleType>(
+            SegmentedButton<_HabitFreqMode>(
               segments: const [
-                ButtonSegment(value: ScheduleType.daily, label: Text('Daily')),
-                ButtonSegment(value: ScheduleType.weekly, label: Text('Weekly')),
+                ButtonSegment(value: _HabitFreqMode.daily, label: Text('Daily')),
+                ButtonSegment(value: _HabitFreqMode.weekly, label: Text('Weekly')),
+                ButtonSegment(value: _HabitFreqMode.custom, label: Text('Custom')),
               ],
-              selected: {_type},
-              onSelectionChanged: (selection) =>
-                  setState(() => _type = selection.first),
+              selected: {_mode},
+              onSelectionChanged: (selection) => setState(() {
+                _mode = selection.first;
+                if (_mode == _HabitFreqMode.custom && _days.length == 5) {
+                  _days
+                    ..clear()
+                    ..addAll([DateTime.monday, DateTime.wednesday, DateTime.friday]);
+                }
+              }),
             ),
             if (_type == ScheduleType.weekly) ...[
               const SizedBox(height: 14),
