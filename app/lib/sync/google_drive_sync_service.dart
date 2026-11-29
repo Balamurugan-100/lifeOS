@@ -1,0 +1,492 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show InsertMode, Value;
+import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:googleapis/drive/v3.dart' as drive;
+import 'package:lifeos_export/lifeos_export.dart';
+import 'package:lifeos_finance/lifeos_finance.dart';
+import 'package:lifeos_habits/lifeos_habits.dart';
+import 'package:lifeos_tasks/lifeos_tasks.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app.dart';
+
+/// Abstraction over Google Drive backup transport so [GoogleDriveSyncService]
+/// can be unit-tested without real Google Sign-In or network calls.
+abstract class DriveBackupTransport {
+  String? get currentEmail;
+  Future<String?> signIn();
+  Future<String?> trySilentSignIn();
+  Future<void> signOut();
+  Future<void> uploadBackup(String fileName, String jsonContent);
+  Future<String?> downloadBackup(String fileName);
+}
+
+class GoogleDriveTransport implements DriveBackupTransport {
+  GoogleDriveTransport({GoogleSignIn? googleSignIn})
+      : _googleSignIn = googleSignIn ??
+            GoogleSignIn(
+              scopes: [drive.DriveApi.driveFileScope],
+            );
+
+  final GoogleSignIn _googleSignIn;
+
+  @override
+  String? get currentEmail => _googleSignIn.currentUser?.email;
+
+  @override
+  Future<String?> signIn() async {
+    final account = await _googleSignIn.signIn();
+    return account?.email;
+  }
+
+  @override
+  Future<String?> trySilentSignIn() async {
+    final account = await _googleSignIn.signInSilently();
+    return account?.email;
+  }
+
+  @override
+  Future<void> signOut() async {
+    await _googleSignIn.signOut();
+  }
+
+  Future<drive.DriveApi> _driveApi() async {
+    final client = await _googleSignIn.authenticatedClient();
+    if (client == null) {
+      throw StateError('Not signed in to Google Drive');
+    }
+    return drive.DriveApi(client);
+  }
+
+  Future<String?> _findFileId(drive.DriveApi api, String fileName) async {
+    final res = await api.files.list(
+      q: "name = '$fileName' and trashed = false",
+      spaces: 'drive',
+      $fields: 'files(id, name, modifiedTime)',
+    );
+    final files = res.files;
+    if (files == null || files.isEmpty) return null;
+    return files.first.id;
+  }
+
+  @override
+  Future<void> uploadBackup(String fileName, String jsonContent) async {
+    final api = await _driveApi();
+    final bytes = utf8.encode(jsonContent);
+    final media = drive.Media(Stream.value(bytes), bytes.length);
+    final existingId = await _findFileId(api, fileName);
+
+    if (existingId != null) {
+      await api.files.update(
+        drive.File()..name = fileName,
+        existingId,
+        uploadMedia: media,
+      );
+    } else {
+      await api.files.create(
+        drive.File()..name = fileName,
+        uploadMedia: media,
+      );
+    }
+  }
+
+  @override
+  Future<String?> downloadBackup(String fileName) async {
+    final api = await _driveApi();
+    final fileId = await _findFileId(api, fileName);
+    if (fileId == null) return null;
+
+    final media = await api.files.get(
+      fileId,
+      downloadOptions: drive.DownloadOptions.fullMedia,
+    ) as drive.Media;
+
+    final chunks = <int>[];
+    await for (final chunk in media.stream) {
+      chunks.addAll(chunk);
+    }
+    return utf8.decode(chunks);
+  }
+}
+
+class GoogleDriveSyncState {
+  const GoogleDriveSyncState({
+    this.isSignedIn = false,
+    this.email,
+    this.autoSyncEnabled = true,
+    this.isSyncing = false,
+    this.lastSyncedAt,
+    this.lastError,
+  });
+
+  final bool isSignedIn;
+  final String? email;
+  final bool autoSyncEnabled;
+  final bool isSyncing;
+  final DateTime? lastSyncedAt;
+  final String? lastError;
+
+  GoogleDriveSyncState copyWith({
+    bool? isSignedIn,
+    String? email,
+    bool? autoSyncEnabled,
+    bool? isSyncing,
+    DateTime? lastSyncedAt,
+    String? lastError,
+    bool clearEmail = false,
+    bool clearError = false,
+  }) {
+    return GoogleDriveSyncState(
+      isSignedIn: isSignedIn ?? this.isSignedIn,
+      email: clearEmail ? null : (email ?? this.email),
+      autoSyncEnabled: autoSyncEnabled ?? this.autoSyncEnabled,
+      isSyncing: isSyncing ?? this.isSyncing,
+      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      lastError: clearError ? null : (lastError ?? this.lastError),
+    );
+  }
+}
+
+final driveTransportProvider = Provider<DriveBackupTransport>(
+  (ref) => GoogleDriveTransport(),
+);
+
+final googleDriveSyncProvider =
+    StateNotifierProvider<GoogleDriveSyncService, GoogleDriveSyncState>((ref) {
+  return GoogleDriveSyncService(
+    ref: ref,
+    transport: ref.watch(driveTransportProvider),
+  );
+});
+
+class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
+  GoogleDriveSyncService({
+    required Ref ref,
+    required DriveBackupTransport transport,
+  })  : _ref = ref,
+        _transport = transport,
+        super(const GoogleDriveSyncState()) {
+    _init();
+  }
+
+  static const backupFileName = 'lifeos-backup.json';
+  static const _kAutoSyncKey = 'sync.drive.auto_enabled';
+  static const _kLastSyncedKey = 'sync.drive.last_synced_at';
+  static const _kEmailKey = 'sync.drive.email';
+
+  final Ref _ref;
+  final DriveBackupTransport _transport;
+  Timer? _debounce;
+
+  Future<void> _init() async {
+    final prefs = await SharedPreferences.getInstance();
+    final auto = prefs.getBool(_kAutoSyncKey) ?? true;
+    final lastStr = prefs.getString(_kLastSyncedKey);
+    final savedEmail = prefs.getString(_kEmailKey);
+    state = state.copyWith(
+      autoSyncEnabled: auto,
+      lastSyncedAt: lastStr != null ? DateTime.tryParse(lastStr) : null,
+      email: savedEmail,
+      isSignedIn: savedEmail != null,
+    );
+
+    if (savedEmail != null) {
+      try {
+        final silentEmail = await _transport.trySilentSignIn();
+        if (silentEmail != null) {
+          state = state.copyWith(isSignedIn: true, email: silentEmail);
+        }
+      } catch (_) {
+        // Ignore silent sign-in failure on platforms without OAuth configured.
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<bool> signIn() async {
+    state = state.copyWith(isSyncing: true, clearError: true);
+    try {
+      final email = await _transport.signIn();
+      if (email == null) {
+        state = state.copyWith(isSyncing: false);
+        return false;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kEmailKey, email);
+      state = state.copyWith(
+        isSignedIn: true,
+        email: email,
+        isSyncing: false,
+      );
+      // Only upload automatically on first sign-in if no backup exists yet,
+      // so signing in on a fresh device never overwrites an existing backup.
+      final existing = await _transport.downloadBackup(backupFileName);
+      if (existing == null) {
+        await syncNow();
+      }
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSyncing: false,
+        lastError: 'Google Sign-In failed: $e',
+      );
+      return false;
+    }
+  }
+
+  Future<void> signOut() async {
+    _debounce?.cancel();
+    try {
+      await _transport.signOut();
+    } catch (_) {}
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kEmailKey);
+    state = state.copyWith(
+      isSignedIn: false,
+      clearEmail: true,
+      clearError: true,
+    );
+  }
+
+  Future<void> setAutoSyncEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kAutoSyncKey, enabled);
+    state = state.copyWith(autoSyncEnabled: enabled);
+    if (enabled && state.isSignedIn) {
+      scheduleAutoSync();
+    }
+  }
+
+  void scheduleAutoSync({Duration delay = const Duration(seconds: 5)}) {
+    if (!state.isSignedIn || !state.autoSyncEnabled) return;
+    _debounce?.cancel();
+    _debounce = Timer(delay, () {
+      syncNow();
+    });
+  }
+
+  Future<bool> syncNow() async {
+    if (!state.isSignedIn || state.isSyncing) return false;
+    state = state.copyWith(isSyncing: true, clearError: true);
+    try {
+      final tasks = await _ref.read(taskRepositoryProvider.future);
+      final habits = await _ref.read(habitRepositoryProvider.future);
+      final time = await _ref.read(timeRepositoryProvider.future);
+      final finance = await _ref.read(financeRepositoryProvider.future);
+
+      final exporter = LifeOSExporter(
+        tasks: tasks,
+        habits: habits,
+        time: time,
+        finance: finance,
+      );
+      final envelope = await exporter.buildEnvelope();
+      final json = const JsonEncoder.withIndent('  ').convert(envelope);
+
+      await _transport.uploadBackup(backupFileName, json);
+      final now = DateTime.now().toUtc();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kLastSyncedKey, now.toIso8601String());
+
+      state = state.copyWith(
+        isSyncing: false,
+        lastSyncedAt: now,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSyncing: false,
+        lastError: 'Sync failed: $e',
+      );
+      return false;
+    }
+  }
+
+  Future<bool> restoreFromDrive() async {
+    if (!state.isSignedIn || state.isSyncing) return false;
+    state = state.copyWith(isSyncing: true, clearError: true);
+    try {
+      final raw = await _transport.downloadBackup(backupFileName);
+      if (raw == null) {
+        state = state.copyWith(
+          isSyncing: false,
+          lastError: 'No backup file found on Google Drive yet.',
+        );
+        return false;
+      }
+
+      final envelope = jsonDecode(raw) as Map<String, dynamic>;
+      final domains = envelope['domains'] as Map<String, dynamic>? ?? {};
+
+      await _restoreTasks(domains['tasks'] as Map<String, dynamic>?);
+      await _restoreHabits(domains['habits'] as Map<String, dynamic>?);
+      await _restoreFinance(domains['finance'] as Map<String, dynamic>?);
+
+      state = state.copyWith(isSyncing: false);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSyncing: false,
+        lastError: 'Restore failed: $e',
+      );
+      return false;
+    }
+  }
+
+  Future<void> _restoreTasks(Map<String, dynamic>? data) async {
+    if (data == null) return;
+    final db = await _ref.read(taskDatabaseProvider.future);
+    final taskList = (data['tasks'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final sessions = (data['timeSessions'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+
+    await db.transaction(() async {
+      for (final t in taskList) {
+        final createdAt = DateTime.parse(t['createdAt'] as String);
+        final updatedAt = DateTime.parse(t['updatedAt'] as String);
+        await db.into(db.tasks).insert(
+              TasksCompanion.insert(
+                id: t['id'] as String,
+                title: t['title'] as String,
+                status: t['status'] as String? ?? 'outstanding',
+                dueDate: Value(t['dueDate'] != null ? DateTime.parse(t['dueDate'] as String) : null),
+                position: t['position'] as int? ?? 0,
+                priority: Value(t['priority'] as String? ?? 'medium'),
+                category: Value(t['category'] as String?),
+                repeatInterval: Value(t['repeat'] as String? ?? 'none'),
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+      }
+      for (final s in sessions) {
+        final startedAt = DateTime.parse(s['startedAt'] as String);
+        await db.into(db.timeSessions).insert(
+              TimeSessionsCompanion.insert(
+                id: s['id'] as String,
+                taskId: s['taskId'] as String,
+                startedAt: startedAt,
+                endedAt: Value(s['endedAt'] != null ? DateTime.parse(s['endedAt'] as String) : null),
+                durationSeconds: Value(s['durationSeconds'] as int? ?? 0),
+                isPomodoro: Value(s['isPomodoro'] as bool? ?? false),
+                createdAt: startedAt,
+                updatedAt: startedAt,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+      }
+    });
+  }
+
+  Future<void> _restoreHabits(Map<String, dynamic>? data) async {
+    if (data == null) return;
+    final db = await _ref.read(habitDatabaseProvider.future);
+    final habits = (data['habits'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final entries = (data['entries'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+
+    await db.transaction(() async {
+      for (final h in habits) {
+        final sched = h['schedule'] as Map<String, dynamic>? ?? const {};
+        final weekdays = (sched['weekdays'] as List?)?.cast<int>();
+        final createdAt = DateTime.parse(h['createdAt'] as String);
+        final updatedAt = DateTime.parse(h['updatedAt'] as String);
+        await db.into(db.habits).insert(
+              HabitsCompanion.insert(
+                id: h['id'] as String,
+                name: h['name'] as String,
+                scheduleType: sched['type'] as String? ?? 'daily',
+                daysOfWeek: Value(weekdays?.join(',')),
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+      }
+      for (final e in entries) {
+        final date = DateTime.parse(e['date'] as String);
+        final completedAt = DateTime.parse(e['completedAt'] as String);
+        await db.into(db.habitEntries).insert(
+              HabitEntriesCompanion.insert(
+                id: e['id'] as String,
+                habitId: e['habitId'] as String,
+                date: date,
+                completedAt: completedAt,
+                createdAt: completedAt,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+      }
+    });
+  }
+
+  Future<void> _restoreFinance(Map<String, dynamic>? data) async {
+    if (data == null) return;
+    final db = await _ref.read(financeDatabaseProvider.future);
+    final accounts = (data['accounts'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final txs = (data['transactions'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final budgets = (data['budgets'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+
+    await db.transaction(() async {
+      for (final a in accounts) {
+        await db.into(db.accounts).insert(
+              AccountsCompanion.insert(
+                id: a['id'] as String,
+                name: a['name'] as String,
+                type: a['type'] as String,
+                currencySymbol: Value(a['currencySymbol'] as String? ?? '₹'),
+                initialBalance: Value((a['initialBalance'] as num?)?.toDouble() ?? 0.0),
+                isArchived: Value(a['isArchived'] as bool? ?? false),
+                lastReconciledAt: Value(
+                  a['lastReconciledAt'] != null
+                      ? DateTime.parse(a['lastReconciledAt'] as String)
+                      : null,
+                ),
+                createdAt: DateTime.parse(a['createdAt'] as String),
+                updatedAt: DateTime.parse(a['updatedAt'] as String),
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+      }
+      for (final tx in txs) {
+        await db.into(db.financeTransactions).insert(
+              FinanceTransactionsCompanion.insert(
+                id: tx['id'] as String,
+                accountId: tx['accountId'] as String,
+                toAccountId: Value(tx['toAccountId'] as String?),
+                type: tx['type'] as String,
+                categoryId: tx['categoryId'] as String,
+                amount: (tx['amount'] as num).toDouble(),
+                date: DateTime.parse(tx['date'] as String),
+                note: Value(tx['note'] as String?),
+                isReconciliationAdjustment:
+                    Value(tx['isReconciliationAdjustment'] as bool? ?? false),
+                createdAt: DateTime.parse(tx['createdAt'] as String),
+                updatedAt: DateTime.parse(tx['updatedAt'] as String),
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+      }
+      for (final b in budgets) {
+        await db.into(db.categoryBudgets).insert(
+              CategoryBudgetsCompanion.insert(
+                id: b['id'] as String,
+                categoryId: b['categoryId'] as String,
+                monthlyLimit: (b['monthlyLimit'] as num).toDouble(),
+                createdAt: DateTime.parse(b['createdAt'] as String),
+                updatedAt: DateTime.parse(b['updatedAt'] as String),
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+      }
+    });
+  }
+}

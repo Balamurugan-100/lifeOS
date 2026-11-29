@@ -6,7 +6,11 @@ import 'package:lifeos_export/lifeos_export.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app.dart';
+import '../home/home_controller.dart';
+import '../home/insights_section.dart';
+import '../sync/google_drive_sync_service.dart';
 import '../theme/theme_controller.dart';
+import '../time/time_providers.dart';
 
 /// One-tap portable export (FR-013): builds the JSON envelope from every
 /// enabled domain or Daily Digest (per day) and offers it through the device share sheet.
@@ -112,6 +116,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final dateStr =
         '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
+    final driveState = ref.watch(googleDriveSyncProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -354,7 +359,184 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
               ),
             ),
           ),
+          const SizedBox(height: 20),
+          _buildGoogleDriveCard(context, driveState, isDark),
         ],
+      ),
+    );
+  }
+
+  Widget _buildGoogleDriveCard(
+    BuildContext context,
+    GoogleDriveSyncState driveState,
+    bool isDark,
+  ) {
+    final notifier = ref.read(googleDriveSyncProvider.notifier);
+    final lastSynced = driveState.lastSyncedAt?.toLocal();
+    final lastSyncedLabel = lastSynced == null
+        ? 'Not synced yet'
+        : 'Last synced: ${lastSynced.year}-${lastSynced.month.toString().padLeft(2, '0')}-${lastSynced.day.toString().padLeft(2, '0')} '
+            '${lastSynced.hour.toString().padLeft(2, '0')}:${lastSynced.minute.toString().padLeft(2, '0')}';
+
+    return Card(
+      key: const Key('google-drive-sync-card'),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: isDark ? LifeOSPalette.borderDark : Colors.grey.shade300,
+        ),
+      ),
+      color: isDark ? LifeOSPalette.surfaceCard : Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: LifeOSPalette.slate.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.cloud_sync_rounded,
+                    color: LifeOSPalette.slate,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Google Drive Auto-Sync',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        driveState.isSignedIn
+                            ? (driveState.email ?? 'Connected')
+                            : 'Automatic personal backup & restore',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? Colors.white60 : Colors.black54,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (driveState.isSyncing)
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+              ],
+            ),
+            if (driveState.lastError != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                driveState.lastError!,
+                style: const TextStyle(fontSize: 12, color: LifeOSPalette.rust),
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (!driveState.isSignedIn)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('driveSignInBtn'),
+                  onPressed: driveState.isSyncing
+                      ? null
+                      : () => notifier.signIn(),
+                  icon: const Icon(Icons.login_rounded, size: 18),
+                  label: const Text('Connect Google Drive'),
+                ),
+              )
+            else ...[
+              Text(
+                lastSyncedLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.white70 : Colors.black54,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SwitchListTile.adaptive(
+                key: const Key('driveAutoSyncSwitch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Auto-backup on app pause',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+                value: driveState.autoSyncEnabled,
+                onChanged: (val) => notifier.setAutoSyncEnabled(val),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: const Key('driveSyncNowBtn'),
+                      onPressed: driveState.isSyncing
+                          ? null
+                          : () async {
+                              final ok = await notifier.syncNow();
+                              if (context.mounted && ok) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Backed up to Google Drive'),
+                                  ),
+                                );
+                              }
+                            },
+                      icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                      label: const Text('Sync Now'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('driveRestoreBtn'),
+                      onPressed: driveState.isSyncing
+                          ? null
+                          : () async {
+                              final ok = await notifier.restoreFromDrive();
+                              if (ok) {
+                                invalidateTime(ref);
+                                ref.invalidate(taskListProvider);
+                                ref.invalidate(summariesProvider);
+                                ref.invalidate(allDomainInsightsProvider);
+                              }
+                              if (context.mounted && ok) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Restored backup from Google Drive'),
+                                  ),
+                                );
+                              }
+                            },
+                      icon: const Icon(Icons.cloud_download_outlined, size: 18),
+                      label: const Text('Restore'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const Key('driveSignOutBtn'),
+                  onPressed: driveState.isSyncing ? null : () => notifier.signOut(),
+                  child: const Text('Disconnect'),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

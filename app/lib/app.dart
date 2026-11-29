@@ -7,6 +7,7 @@ import 'package:lifeos_tasks/lifeos_tasks.dart';
 
 import 'bootstrap/database.dart';
 import 'home/home_screen.dart';
+import 'sync/google_drive_sync_service.dart';
 import 'theme/theme_controller.dart';
 
 /// Route observer used to refresh the home overview whenever the user
@@ -59,11 +60,38 @@ final financeRepositoryProvider = FutureProvider<FinanceRepository>((ref) async 
 
 /// The LifeOS app shell: one `MaterialApp`, one home, per-domain
 /// navigation targets, and dynamic theme support (Dark/Light).
-class LifeOSApp extends ConsumerWidget {
+class LifeOSApp extends ConsumerStatefulWidget {
   const LifeOSApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LifeOSApp> createState() => _LifeOSAppState();
+}
+
+class _LifeOSAppState extends ConsumerState<LifeOSApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      ref.read(googleDriveSyncProvider.notifier).scheduleAutoSync(
+            delay: Duration.zero,
+          );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp(
