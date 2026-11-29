@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform, Process;
 
 import 'package:drift/drift.dart' show InsertMode, Value;
 import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
+import 'package:googleapis_auth/auth_io.dart' as auth_io;
 import 'package:lifeos_export/lifeos_export.dart';
 import 'package:lifeos_finance/lifeos_finance.dart';
 import 'package:lifeos_habits/lifeos_habits.dart';
@@ -30,36 +33,138 @@ abstract class DriveBackupTransport {
   Future<String?> downloadBackup(String fileName);
 }
 
+class DesktopOAuthConfigRequiredException implements Exception {
+  const DesktopOAuthConfigRequiredException();
+  @override
+  String toString() =>
+      'Enter your Google Cloud Desktop OAuth Client ID & Secret to connect on desktop.';
+}
+
 class GoogleDriveTransport implements DriveBackupTransport {
   GoogleDriveTransport({GoogleSignIn? googleSignIn})
-      : _googleSignIn = googleSignIn ??
-            GoogleSignIn(
-              scopes: [drive.DriveApi.driveFileScope],
-            );
+      : _providedGoogleSignIn = googleSignIn;
 
-  final GoogleSignIn _googleSignIn;
+  static const kDesktopClientIdKey = 'sync.drive.desktop_client_id';
+  static const kDesktopClientSecretKey = 'sync.drive.desktop_client_secret';
+  static const _kDesktopCredsKey = 'sync.drive.desktop_creds';
+
+  final GoogleSignIn? _providedGoogleSignIn;
+  GoogleSignIn? _lazyGoogleSignIn;
+  auth_io.AuthClient? _desktopClient;
+  String? _desktopEmail;
+
+  static bool get isDesktopOAuthPlatform =>
+      !kIsWeb && (Platform.isLinux || Platform.isWindows);
+
+  GoogleSignIn get _googleSignIn => _lazyGoogleSignIn ??=
+      _providedGoogleSignIn ??
+      GoogleSignIn(scopes: [drive.DriveApi.driveFileScope]);
 
   @override
-  String? get currentEmail => _googleSignIn.currentUser?.email;
+  String? get currentEmail =>
+      isDesktopOAuthPlatform ? _desktopEmail : _googleSignIn.currentUser?.email;
+
+  static Future<void> saveDesktopOAuthConfig({
+    required String clientId,
+    required String clientSecret,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(kDesktopClientIdKey, clientId.trim());
+    await prefs.setString(kDesktopClientSecretKey, clientSecret.trim());
+  }
+
+  static Future<({String? clientId, String? clientSecret})>
+      loadDesktopOAuthConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      clientId: prefs.getString(kDesktopClientIdKey),
+      clientSecret: prefs.getString(kDesktopClientSecretKey),
+    );
+  }
+
+  Future<void> _openBrowser(String url) async {
+    if (Platform.isLinux) {
+      await Process.run('xdg-open', [url]);
+    } else if (Platform.isWindows) {
+      await Process.run('cmd', ['/c', 'start', url]);
+    }
+  }
 
   @override
   Future<String?> signIn() async {
+    if (isDesktopOAuthPlatform) {
+      final cfg = await loadDesktopOAuthConfig();
+      if (cfg.clientId == null ||
+          cfg.clientId!.isEmpty ||
+          cfg.clientSecret == null ||
+          cfg.clientSecret!.isEmpty) {
+        throw const DesktopOAuthConfigRequiredException();
+      }
+      final id = auth_io.ClientId(cfg.clientId!, cfg.clientSecret!);
+      final client = await auth_io.clientViaUserConsent(
+        id,
+        [drive.DriveApi.driveFileScope],
+        _openBrowser,
+      );
+      _desktopClient?.close();
+      _desktopClient = client;
+      await _saveDesktopCreds(client.credentials);
+      _desktopEmail = await _fetchEmail(drive.DriveApi(client)) ?? 'Google Drive';
+      return _desktopEmail;
+    }
+
     final account = await _googleSignIn.signIn();
     return account?.email;
   }
 
   @override
   Future<String?> trySilentSignIn() async {
+    if (isDesktopOAuthPlatform) {
+      return _desktopEmail;
+    }
+
     final account = await _googleSignIn.signInSilently();
     return account?.email;
   }
 
   @override
   Future<void> signOut() async {
+    if (isDesktopOAuthPlatform) {
+      _desktopClient?.close();
+      _desktopClient = null;
+      _desktopEmail = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kDesktopCredsKey);
+      return;
+    }
     await _googleSignIn.signOut();
   }
 
+  Future<void> _saveDesktopCreds(auth_io.AccessCredentials creds) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kDesktopCredsKey, jsonEncode(creds.toJson()));
+  }
+
+  Future<String?> _fetchEmail(drive.DriveApi api) async {
+    try {
+      final about = await api.about.get($fields: 'user(emailAddress)');
+      return about.user?.emailAddress;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<drive.DriveApi> _driveApi() async {
+    if (isDesktopOAuthPlatform) {
+      if (_desktopClient == null) {
+        await trySilentSignIn();
+      }
+      if (_desktopClient == null) {
+        throw StateError('Not signed in to Google Drive');
+      }
+      return drive.DriveApi(_desktopClient!);
+    }
+
     final client = await _googleSignIn.authenticatedClient();
     if (client == null) {
       throw StateError('Not signed in to Google Drive');
@@ -239,6 +344,12 @@ class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
         await syncNow();
       }
       return true;
+    } on DesktopOAuthConfigRequiredException catch (e) {
+      state = state.copyWith(
+        isSyncing: false,
+        lastError: e.toString(),
+      );
+      return false;
     } catch (e) {
       state = state.copyWith(
         isSyncing: false,

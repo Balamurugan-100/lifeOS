@@ -451,7 +451,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   key: const Key('driveSignInBtn'),
                   onPressed: driveState.isSyncing
                       ? null
-                      : () => notifier.signIn(),
+                      : () => _handleDriveConnect(context, notifier),
                   icon: const Icon(Icons.login_rounded, size: 18),
                   label: const Text('Connect Google Drive'),
                 ),
@@ -539,5 +539,89 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _handleDriveConnect(
+    BuildContext context,
+    GoogleDriveSyncService notifier,
+  ) async {
+    if (GoogleDriveTransport.isDesktopOAuthPlatform) {
+      final cfg = await GoogleDriveTransport.loadDesktopOAuthConfig();
+      if (cfg.clientId == null ||
+          cfg.clientId!.isEmpty ||
+          cfg.clientSecret == null ||
+          cfg.clientSecret!.isEmpty) {
+        if (!context.mounted) return;
+        final saved = await _showDesktopOAuthDialog(context);
+        if (!saved) return;
+      }
+    }
+    await notifier.signIn();
+  }
+
+  Future<bool> _showDesktopOAuthDialog(BuildContext context) async {
+    final idCtrl = TextEditingController();
+    final secretCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Desktop Google Drive Setup'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '1. Open Google Cloud Console → APIs & Services → Credentials\n'
+                '2. Enable Google Drive API & create an OAuth Client ID (Desktop app)\n'
+                '3. Paste the Client ID & Secret below (saved locally):',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: idCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Client ID',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: secretCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Client Secret',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save & Sign In'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true &&
+        idCtrl.text.trim().isNotEmpty &&
+        secretCtrl.text.trim().isNotEmpty) {
+      await GoogleDriveTransport.saveDesktopOAuthConfig(
+        clientId: idCtrl.text,
+        clientSecret: secretCtrl.text,
+      );
+      idCtrl.dispose();
+      secretCtrl.dispose();
+      return true;
+    }
+    idCtrl.dispose();
+    secretCtrl.dispose();
+    return false;
   }
 }
