@@ -45,21 +45,21 @@ final themeModeProvider =
 /// three domain hues (teal / sage / clay) are desaturated versions of the old
 /// neon accents and are used sparingly, mostly as small icons and thin rules.
 class LifeOSPalette {
-  // Base background & surfaces (slate ramp, soft rather than OLED-black)
-  static const canvas = Color(0xFF0F1419); // Scaffold background (dark)
-  static const surfaceDark = Color(0xFF161C23);
-  static const surfaceCard = Color(0xFF1B222B);
-  static const surfaceCardHover = Color(0xFF232C37);
-  static const borderDark = Color(0xFF2A3441);
-  static const borderBright = Color(0xFF3C4859);
+  // Base background & surfaces (refined deep slate)
+  static const canvas = Color(0xFF0B0F14);
+  static const surfaceDark = Color(0xFF121821);
+  static const surfaceCard = Color(0xFF18202B);
+  static const surfaceCardHover = Color(0xFF202A38);
+  static const borderDark = Color(0xFF273242);
+  static const borderBright = Color(0xFF39485E);
 
-  // Muted domain accents
-  static const teal = Color(0xFF5FA8A0); // Tasks & time
-  static const sage = Color(0xFF7FA86F); // Habits & streaks
-  static const clay = Color(0xFFB08968); // Finance
-  static const sand = Color(0xFFC9A227); // Pending & warnings
-  static const rust = Color(0xFFB5646A); // Overdue & expenses
-  static const slate = Color(0xFF7C8DA6); // Neutral / secondary
+  // Crisp, modern domain accents
+  static const teal = Color(0xFF2DD4BF); // Focus & primary accent
+  static const sage = Color(0xFF4ADE80); // Habits & positive growth
+  static const clay = Color(0xFFF59E0B); // Finance & budgets
+  static const sand = Color(0xFFFBBF24); // Pending & warnings
+  static const rust = Color(0xFFF87171); // Overdue & expenses
+  static const slate = Color(0xFF60A5FA); // Tasks & cloud sync
 }
 
 class AppTheme {
@@ -67,27 +67,27 @@ class AppTheme {
     useMaterial3: true,
     brightness: Brightness.light,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF4E8A83),
+      seedColor: const Color(0xFF0D9488),
       brightness: Brightness.light,
-      surface: const Color(0xFFF6F7F8),
+      surface: const Color(0xFFF4F6F9),
       surfaceContainerLowest: const Color(0xFFFFFFFF),
-      surfaceContainerLow: const Color(0xFFF0F2F3),
-      surfaceContainer: const Color(0xFFE4E7EA),
-      surfaceContainerHigh: const Color(0xFFD5D9DE),
+      surfaceContainerLow: const Color(0xFFEEF2F6),
+      surfaceContainer: const Color(0xFFE5E9F0),
+      surfaceContainerHigh: const Color(0xFFD8DEE8),
     ),
-    scaffoldBackgroundColor: const Color(0xFFF6F7F8),
+    scaffoldBackgroundColor: const Color(0xFFF4F6F9),
     cardTheme: CardThemeData(
       elevation: 0,
       color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: Color(0xFFE2E6EA), width: 1),
+        side: const BorderSide(color: Color(0xFFE5E9F0), width: 1),
       ),
     ),
     appBarTheme: const AppBarTheme(
       elevation: 0,
       scrolledUnderElevation: 0,
-      backgroundColor: Color(0xFFF6F7F8),
+      backgroundColor: Color(0xFFF4F6F9),
       centerTitle: false,
     ),
   );
@@ -98,30 +98,30 @@ class AppTheme {
     colorScheme: const ColorScheme(
       brightness: Brightness.dark,
       primary: LifeOSPalette.teal,
-      onPrimary: Color(0xFF0F1419),
-      primaryContainer: Color(0xFF22322F),
-      onPrimaryContainer: Color(0xFFB9DAD4),
+      onPrimary: Color(0xFF06201D),
+      primaryContainer: Color(0xFF133834),
+      onPrimaryContainer: Color(0xFF99F6E4),
       secondary: LifeOSPalette.sage,
-      onSecondary: Color(0xFF0F1419),
-      secondaryContainer: Color(0xFF26301F),
-      onSecondaryContainer: Color(0xFFC7DCBA),
+      onSecondary: Color(0xFF072112),
+      secondaryContainer: Color(0xFF153222),
+      onSecondaryContainer: Color(0xFFBBF7D0),
       tertiary: LifeOSPalette.clay,
-      onTertiary: Color(0xFF0F1419),
-      tertiaryContainer: Color(0xFF33291F),
-      onTertiaryContainer: Color(0xFFDEC3AC),
+      onTertiary: Color(0xFF261703),
+      tertiaryContainer: Color(0xFF38270B),
+      onTertiaryContainer: Color(0xFFFDE68A),
       error: LifeOSPalette.rust,
-      onError: Color(0xFF0F1419),
-      errorContainer: Color(0xFF3A2022),
-      onErrorContainer: Color(0xFFE8BFC1),
+      onError: Color(0xFF2B0A0A),
+      errorContainer: Color(0xFF3F1618),
+      onErrorContainer: Color(0xFFFECACA),
       surface: LifeOSPalette.surfaceDark,
-      onSurface: Color(0xFFE6E9ED),
+      onSurface: Color(0xFFF1F5F9),
       surfaceContainerLowest: LifeOSPalette.canvas,
       surfaceContainerLow: LifeOSPalette.surfaceDark,
       surfaceContainer: LifeOSPalette.surfaceCard,
       surfaceContainerHigh: LifeOSPalette.surfaceCardHover,
-      surfaceContainerHighest: Color(0xFF2A3441),
-      onSurfaceVariant: Color(0xFFA2ADBB),
-      outline: Color(0xFF4A5666),
+      surfaceContainerHighest: Color(0xFF273242),
+      onSurfaceVariant: Color(0xFF94A3B8),
+      outline: Color(0xFF475569),
       outlineVariant: LifeOSPalette.borderDark,
     ),
     scaffoldBackgroundColor: LifeOSPalette.canvas,
