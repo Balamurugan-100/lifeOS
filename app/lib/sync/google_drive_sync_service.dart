@@ -13,6 +13,8 @@ import 'package:lifeos_tasks/lifeos_tasks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app.dart';
+import '../navigation/finance/mutual_funds_service.dart';
+import '../navigation/finance/salary_day_service.dart';
 
 /// Abstraction over Google Drive backup transport so [GoogleDriveSyncService]
 /// can be unit-tested without real Google Sign-In or network calls.
@@ -290,6 +292,12 @@ class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
         finance: finance,
       );
       final envelope = await exporter.buildEnvelope();
+      final mfList = await MutualFundsService().loadAll();
+      final salaryDay = await SalaryDayService().getSalaryDay();
+      envelope['extras'] = <String, dynamic>{
+        'mutualFunds': [for (final mf in mfList) mf.toJson()],
+        'salaryDay': salaryDay,
+      };
       final json = const JsonEncoder.withIndent('  ').convert(envelope);
 
       await _transport.uploadBackup(backupFileName, json);
@@ -330,6 +338,7 @@ class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
       await _restoreTasks(domains['tasks'] as Map<String, dynamic>?);
       await _restoreHabits(domains['habits'] as Map<String, dynamic>?);
       await _restoreFinance(domains['finance'] as Map<String, dynamic>?);
+      await _restoreExtras(envelope['extras'] as Map<String, dynamic>?);
 
       state = state.copyWith(isSyncing: false);
       return true;
@@ -488,5 +497,20 @@ class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
             );
       }
     });
+  }
+
+  Future<void> _restoreExtras(Map<String, dynamic>? extras) async {
+    if (extras == null) return;
+    final mfRaw = extras['mutualFunds'] as List?;
+    if (mfRaw != null) {
+      final service = MutualFundsService();
+      for (final item in mfRaw.cast<Map<String, dynamic>>()) {
+        await service.upsert(MutualFundHolding.fromJson(item));
+      }
+    }
+    final salaryDay = extras['salaryDay'] as int?;
+    if (salaryDay != null) {
+      await SalaryDayService().setSalaryDay(salaryDay);
+    }
   }
 }
