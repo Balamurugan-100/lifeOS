@@ -104,6 +104,11 @@ void main() {
     expect(find.byType(PomodoroScreen), findsOneWidget);
     expect(find.byKey(const Key('pomo-countdown')), findsOneWidget);
     expect(find.text('25:00'), findsOneWidget);
+    expect(find.text('Free Focus (No task)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('pomo-play-pause-btn')));
+    await tester.pump();
+    expect(find.text('Pause'), findsOneWidget);
   });
 
   test('SalaryDayService prompts on/after salary day and clears once planned',

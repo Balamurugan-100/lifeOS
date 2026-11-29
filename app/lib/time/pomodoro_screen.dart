@@ -51,10 +51,6 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
               orElse: () => null,
             );
       }
-      _selectedTask ??= tasks.cast<Task?>().firstWhere(
-            (t) => !t!.isCompleted,
-            orElse: () => tasks.isNotEmpty ? tasks.first : null,
-          );
     });
   }
 
@@ -190,24 +186,30 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     final candidates = openTasks.isNotEmpty ? openTasks : tasks;
     if (!mounted) return;
 
-    final picked = await showModalBottomSheet<Task>(
+    final picked = await showModalBottomSheet<({Task? task})>(
       context: context,
       showDragHandle: true,
       builder: (ctx) {
-        if (candidates.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'No tasks yet. Create a task first to link your focus time.',
-              textAlign: TextAlign.center,
-            ),
-          );
-        }
         return ListView.builder(
           shrinkWrap: true,
-          itemCount: candidates.length,
+          itemCount: candidates.length + 1,
           itemBuilder: (context, index) {
-            final t = candidates[index];
+            if (index == 0) {
+              final selected = _selectedTask == null;
+              return ListTile(
+                key: const Key('pomo-no-task-option'),
+                leading: Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked,
+                  color: selected ? LifeOSPalette.teal : null,
+                ),
+                title: const Text('Free Focus (No task)'),
+                subtitle: const Text('Run the timer without linking a task'),
+                onTap: () => Navigator.pop(ctx, (task: null)),
+              );
+            }
+            final t = candidates[index - 1];
             final selected = t.id == _selectedTask?.id;
             return ListTile(
               leading: Icon(
@@ -216,19 +218,19 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
               ),
               title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: t.category != null ? Text(t.category!) : null,
-              onTap: () => Navigator.pop(ctx, t),
+              onTap: () => Navigator.pop(ctx, (task: t)),
             );
           },
         );
       },
     );
 
-    if (picked != null && picked.id != _selectedTask?.id) {
+    if (picked != null && picked.task?.id != _selectedTask?.id) {
       if (_activeSessionId != null) {
         await _stopActiveSession();
       }
       if (mounted) {
-        setState(() => _selectedTask = picked);
+        setState(() => _selectedTask = picked.task);
       }
     }
   }
@@ -317,7 +319,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            _selectedTask?.title ?? 'Select a task to focus on',
+                            _selectedTask?.title ?? 'Free Focus (No task)',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
