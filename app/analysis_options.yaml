@@ -5,5 +5,8 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - windows/**
+    - macos/**
+    - linux/**
   language:
     strict-casts: true

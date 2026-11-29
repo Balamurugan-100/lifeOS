@@ -102,6 +102,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
         (themeMode == ThemeMode.system &&
             MediaQuery.of(context).platformBrightness == Brightness.dark);
     final onToday = _currentTabIndex == _todayTab;
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 720;
+    final bodyContent = switch (_currentTabIndex) {
+      _tasksTab => const TaskScreen(),
+      _habitsTab => const HabitScreen(),
+      _financeTab => const FinanceScreen(),
+      _moreTab => _buildMoreTab(isDark),
+      _ => _buildTodayTab(summariesAsync, isDark),
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -170,52 +179,132 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
               foregroundColor: Colors.black,
             )
           : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentTabIndex,
-        onDestinationSelected: _selectTab,
-        backgroundColor:
-            isDark ? LifeOSPalette.surfaceDark : Colors.white,
-        indicatorColor: LifeOSPalette.teal.withValues(alpha: 0.18),
-        destinations: const [
-          NavigationDestination(
-            key: Key('nav-today'),
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard_rounded),
-            label: 'Today',
-          ),
-          NavigationDestination(
-            key: Key('nav-tasks'),
-            icon: Icon(Icons.checklist_outlined),
-            selectedIcon: Icon(Icons.checklist_rounded),
-            label: 'Tasks',
-          ),
-          NavigationDestination(
-            key: Key('nav-habits'),
-            icon: Icon(Icons.loop_outlined),
-            selectedIcon: Icon(Icons.loop_rounded),
-            label: 'Habits',
-          ),
-          NavigationDestination(
-            key: Key('nav-finance'),
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-            label: 'Finance',
-          ),
-          NavigationDestination(
-            key: Key('nav-more'),
-            icon: Icon(Icons.more_horiz_rounded),
-            selectedIcon: Icon(Icons.more_horiz_rounded),
-            label: 'More',
-          ),
-        ],
-      ),
-      body: switch (_currentTabIndex) {
-        _tasksTab => const TaskScreen(),
-        _habitsTab => const HabitScreen(),
-        _financeTab => const FinanceScreen(),
-        _moreTab => _buildMoreTab(isDark),
-        _ => _buildTodayTab(summariesAsync, isDark),
-      },
+      bottomNavigationBar: isDesktop
+          ? null
+          : NavigationBar(
+              selectedIndex: _currentTabIndex,
+              onDestinationSelected: _selectTab,
+              backgroundColor:
+                  isDark ? LifeOSPalette.surfaceDark : Colors.white,
+              indicatorColor: LifeOSPalette.teal.withValues(alpha: 0.18),
+              destinations: const [
+                NavigationDestination(
+                  key: Key('nav-today'),
+                  icon: Icon(Icons.dashboard_outlined),
+                  selectedIcon: Icon(Icons.dashboard_rounded),
+                  label: 'Today',
+                ),
+                NavigationDestination(
+                  key: Key('nav-tasks'),
+                  icon: Icon(Icons.checklist_outlined),
+                  selectedIcon: Icon(Icons.checklist_rounded),
+                  label: 'Tasks',
+                ),
+                NavigationDestination(
+                  key: Key('nav-habits'),
+                  icon: Icon(Icons.loop_outlined),
+                  selectedIcon: Icon(Icons.loop_rounded),
+                  label: 'Habits',
+                ),
+                NavigationDestination(
+                  key: Key('nav-finance'),
+                  icon: Icon(Icons.account_balance_wallet_outlined),
+                  selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+                  label: 'Finance',
+                ),
+                NavigationDestination(
+                  key: Key('nav-more'),
+                  icon: Icon(Icons.more_horiz_rounded),
+                  selectedIcon: Icon(Icons.more_horiz_rounded),
+                  label: 'More',
+                ),
+              ],
+            ),
+      body: isDesktop
+          ? Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _currentTabIndex,
+                  onDestinationSelected: _selectTab,
+                  extended: width >= 1100,
+                  backgroundColor:
+                      isDark ? LifeOSPalette.surfaceDark : Colors.white,
+                  indicatorColor: LifeOSPalette.teal.withValues(alpha: 0.18),
+                  leading: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Icon(
+                      Icons.spa_rounded,
+                      color: LifeOSPalette.teal,
+                      size: 28,
+                    ),
+                  ),
+                  trailing: Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: IconButton(
+                          key: const Key('themeToggleBtn'),
+                          tooltip: isDark
+                              ? 'Switch to light mode'
+                              : 'Switch to dark mode',
+                          icon: Icon(
+                            isDark
+                                ? Icons.light_mode_outlined
+                                : Icons.dark_mode_outlined,
+                          ),
+                          onPressed: () =>
+                              ref.read(themeModeProvider.notifier).toggleTheme(),
+                        ),
+                      ),
+                    ),
+                  ),
+                  destinations: const [
+                    NavigationRailDestination(
+                      icon: Icon(Icons.dashboard_outlined, key: Key('nav-today')),
+                      selectedIcon: Icon(Icons.dashboard_rounded, key: Key('nav-today')),
+                      label: Text('Today'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.checklist_outlined, key: Key('nav-tasks')),
+                      selectedIcon: Icon(Icons.checklist_rounded, key: Key('nav-tasks')),
+                      label: Text('Tasks'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.loop_outlined, key: Key('nav-habits')),
+                      selectedIcon: Icon(Icons.loop_rounded, key: Key('nav-habits')),
+                      label: Text('Habits'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.account_balance_wallet_outlined, key: Key('nav-finance')),
+                      selectedIcon: Icon(Icons.account_balance_wallet_rounded, key: Key('nav-finance')),
+                      label: Text('Finance'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.more_horiz_rounded, key: Key('nav-more')),
+                      selectedIcon: Icon(Icons.more_horiz_rounded, key: Key('nav-more')),
+                      label: Text('More'),
+                    ),
+                  ],
+                ),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: isDark
+                      ? LifeOSPalette.borderDark
+                      : Colors.grey.shade200,
+                ),
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 960),
+                      child: bodyContent,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : bodyContent,
     );
   }
 

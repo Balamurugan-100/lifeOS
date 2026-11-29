@@ -190,4 +190,28 @@ void main() {
         await (await targetContainer.read(taskRepositoryProvider.future)).all();
     expect(targetTasks.any((t) => t.title == 'Deep work session'), isTrue);
   });
+
+  testWidgets('HomeScreen switches to NavigationRail on desktop widths',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final executor = openInMemoryExecutor();
+    addTearDown(executor.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseExecutorProvider.overrideWith((ref) async => executor),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
 }
