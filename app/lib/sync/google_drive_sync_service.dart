@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis_auth/auth_io.dart' as auth_io;
+import 'package:http/http.dart' as http;
 import 'package:lifeos_export/lifeos_export.dart';
 import 'package:lifeos_finance/lifeos_finance.dart';
 import 'package:lifeos_habits/lifeos_habits.dart';
@@ -120,6 +121,23 @@ class GoogleDriveTransport implements DriveBackupTransport {
   @override
   Future<String?> trySilentSignIn() async {
     if (isDesktopOAuthPlatform) {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kDesktopCredsKey);
+      final cfg = await loadDesktopOAuthConfig();
+      if (raw == null ||
+          cfg.clientId == null ||
+          cfg.clientId!.isEmpty ||
+          cfg.clientSecret == null ||
+          cfg.clientSecret!.isEmpty) {
+        return null;
+      }
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final creds = auth_io.AccessCredentials.fromJson(map);
+      final id = auth_io.ClientId(cfg.clientId!, cfg.clientSecret!);
+      final client = auth_io.autoRefreshingClient(id, creds, http.Client());
+      _desktopClient?.close();
+      _desktopClient = client;
+      _desktopEmail = await _fetchEmail(drive.DriveApi(client)) ?? 'Google Drive';
       return _desktopEmail;
     }
 

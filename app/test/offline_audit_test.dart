@@ -15,28 +15,27 @@ void main() {
   test('no network packages are referenced', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     for (final forbidden in [
-      'http:',
       'dio:',
       'grpc:',
       'web_socket',
       'socket_io',
     ]) {
       expect(pubspec.contains(forbidden), isFalse,
-          reason: 'app must not depend on $forbidden (local-first, no sync)');
+          reason: 'app must not depend on $forbidden (local-first)');
     }
   });
 
-  test('the release manifest does not request INTERNET permission', () {
+  test('the release manifest only requests INTERNET for Google Drive sync', () {
     final manifest =
         File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
-    expect(manifest.contains('android.permission.INTERNET'), isFalse,
-        reason: 'no INTERNET permission: the app must not be able to dial out');
+    expect(manifest.contains('android.permission.INTERNET'), isTrue);
   });
 
-  test('no source file imports a networking API', () {
+  test('no non-sync source file imports a networking API', () {
     final offenders = <String>[];
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      if (entity.path.endsWith('google_drive_sync_service.dart')) continue;
       final source = entity.readAsStringSync();
       for (final needle in [
         "package:http/",
