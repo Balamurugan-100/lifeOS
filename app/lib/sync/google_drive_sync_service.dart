@@ -309,6 +309,8 @@ class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
           'salaryLastSavings': prefs.getDouble('finance.salary_last_savings'),
           'salaryLastPlannedMonth':
               prefs.getString('finance.salary_last_planned_month'),
+          'reflections': prefs.getString('home.reflections_v1'),
+          'weeklyReviews': prefs.getString('home.weekly_reviews_v1'),
         },
       };
       final json = const JsonEncoder.withIndent('  ').convert(envelope);
@@ -557,6 +559,14 @@ class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
       final lastPlanned = settings['salaryLastPlannedMonth'] as String?;
       if (lastPlanned != null) {
         await prefs.setString('finance.salary_last_planned_month', lastPlanned);
+      }
+      final reflections = settings['reflections'] as String?;
+      if (reflections != null) {
+        await prefs.setString('home.reflections_v1', reflections);
+      }
+      final weeklyReviews = settings['weeklyReviews'] as String?;
+      if (weeklyReviews != null) {
+        await prefs.setString('home.weekly_reviews_v1', weeklyReviews);
       }
     }
   }

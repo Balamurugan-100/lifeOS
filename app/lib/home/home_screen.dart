@@ -8,6 +8,7 @@ import '../navigation/finance_screen.dart';
 import '../navigation/habit_screen.dart';
 import '../navigation/notifications_screen.dart';
 import '../navigation/task_screen.dart';
+import '../navigation/weekly_review_screen.dart';
 import '../quick_capture/command_palette_modal.dart';
 import '../theme/theme_controller.dart';
 import '../time/pomodoro_screen.dart';
@@ -15,6 +16,7 @@ import '../time/time_providers.dart';
 import 'daily_priorities_service.dart';
 import 'home_controller.dart';
 import 'insights_section.dart';
+import 'reflection_service.dart';
 import 'summary_section.dart';
 
 /// The mobile-first home overview for the three surviving domains — Tasks
@@ -364,6 +366,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
                   onOpenDomain: () => _openDomainTab(summary.domainKey),
                   onItemComplete: (_) => _refresh(),
                 ),
+              _buildEveningReflectionCard(isDark),
             ],
           ),
         );
@@ -576,6 +579,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
     );
   }
 
+  Widget _buildEveningReflectionCard(bool isDark) {
+    return Container(
+      key: const Key('today-reflection-card'),
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: isDark ? LifeOSPalette.surfaceCard : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark
+              ? LifeOSPalette.borderDark.withValues(alpha: 0.7)
+              : Colors.grey.shade200,
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.nightlight_round, size: 20, color: LifeOSPalette.slate),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Evening Reflection',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                Text(
+                  'Log today\'s win, energy & tomorrow\'s focus',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            key: const Key('openReflectionBtn'),
+            onPressed: () async {
+              final existing = await ReflectionService().forToday();
+              if (!mounted) return;
+              await showModalBottomSheet<DailyReflection>(
+                context: context,
+                isScrollControlled: true,
+                showDragHandle: true,
+                builder: (_) => ReflectionSheet(existing: existing),
+              );
+            },
+            child: const Text('Reflect'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openDomainTab(String domainKey) {
     final tab = switch (domainKey) {
       'tasks' || 'time' => _tasksTab,
@@ -592,6 +647,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       children: [
+        _MoreTile(
+          tileKey: const Key('moreWeeklyReview'),
+          icon: Icons.rate_review_outlined,
+          title: 'Weekly Review',
+          subtitle: '5-minute reset for tasks, habits, and finances',
+          accent: LifeOSPalette.clay,
+          onTap: () => _push(const WeeklyReviewScreen()),
+        ),
         _MoreTile(
           tileKey: const Key('moreNotifications'),
           icon: Icons.notifications_none_rounded,
