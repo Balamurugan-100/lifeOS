@@ -49,6 +49,8 @@ class AllDomainInsights {
 final insightPeriodProvider =
     StateProvider<InsightPeriod>((ref) => InsightPeriod.today);
 
+final insightsExpandedProvider = StateProvider<bool>((ref) => true);
+
 DateTime _periodStartLocal(InsightPeriod period) {
   final today = todayLocal();
   return switch (period) {
@@ -159,6 +161,7 @@ class InsightsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final period = ref.watch(insightPeriodProvider);
+    final expanded = ref.watch(insightsExpandedProvider);
     final insightsAsync = ref.watch(allDomainInsightsProvider(period));
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -180,14 +183,34 @@ class InsightsSection extends ConsumerWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.insights_rounded, size: 18, color: LifeOSPalette.teal),
-              const SizedBox(width: 8),
-              const Text(
-                'Insights',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              InkWell(
+                key: const Key('insights-collapse-btn'),
+                onTap: () => ref.read(insightsExpandedProvider.notifier).state =
+                    !expanded,
+                borderRadius: BorderRadius.circular(8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.insights_rounded, size: 18, color: LifeOSPalette.teal),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Insights',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      expanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: isDark ? Colors.white54 : Colors.black45,
+                    ),
+                  ],
+                ),
               ),
               const Spacer(),
-              SegmentedButton<InsightPeriod>(
+              if (expanded)
+                SegmentedButton<InsightPeriod>(
                 key: const Key('insights-period-toggle'),
                 showSelectedIcon: false,
                 style: SegmentedButton.styleFrom(
@@ -209,8 +232,9 @@ class InsightsSection extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          insightsAsync.when(
+          if (expanded) ...[
+            const SizedBox(height: 14),
+            insightsAsync.when(
             loading: () => const Padding(
               padding: EdgeInsets.symmetric(vertical: 20),
               child: Center(
@@ -323,6 +347,7 @@ class InsightsSection extends ConsumerWidget {
               ],
             ),
           ),
+          ],
         ],
       ),
     );

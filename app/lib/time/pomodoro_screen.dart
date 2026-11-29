@@ -246,6 +246,21 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           ),
           centerTitle: true,
           actions: [
+            if (_selectedTask != null && !_selectedTask!.isCompleted)
+              IconButton(
+                key: const Key('pomo-complete-task-btn'),
+                tooltip: 'Mark task done',
+                icon: const Icon(Icons.check_circle_outline_rounded),
+                onPressed: () async {
+                  final task = _selectedTask!;
+                  final repo = await ref.read(taskRepositoryProvider.future);
+                  if (!task.isCompleted) {
+                    await repo.toggle(task.id);
+                  }
+                  ref.invalidate(taskListProvider);
+                  await _finishAndClose();
+                },
+              ),
             TextButton(
               key: const Key('pomo-finish-btn'),
               onPressed: _finishAndClose,
