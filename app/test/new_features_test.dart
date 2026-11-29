@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifeos_app/app.dart';
+import 'package:lifeos_app/home/daily_priorities_service.dart';
 import 'package:lifeos_app/home/home_screen.dart';
+import 'package:lifeos_app/home/reflection_service.dart';
 import 'package:lifeos_app/navigation/finance/mutual_funds_service.dart';
 import 'package:lifeos_app/navigation/finance/salary_day_service.dart';
 import 'package:lifeos_app/navigation/task_screen.dart';
@@ -213,5 +215,29 @@ void main() {
 
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  test('DailyPrioritiesNotifier enforces max 3 tasks', () async {
+    final notifier = DailyPrioritiesNotifier();
+    expect(await notifier.toggle('t1'), isTrue);
+    expect(await notifier.toggle('t2'), isTrue);
+    expect(await notifier.toggle('t3'), isTrue);
+    expect(await notifier.toggle('t4'), isFalse);
+    expect(notifier.state, ['t1', 't2', 't3']);
+  });
+
+  test('ReflectionService saves and loads today reflection', () async {
+    final service = ReflectionService();
+    await service.save(
+      const DailyReflection(
+        dateKey: '2026-11-29',
+        energy: 4,
+        win: 'Shipped LifeOS',
+        tomorrowFocus: 'Review finances',
+      ),
+    );
+    final all = await service.loadAll();
+    expect(all, hasLength(1));
+    expect(all.first.win, 'Shipped LifeOS');
   });
 }
