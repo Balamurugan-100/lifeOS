@@ -43,7 +43,7 @@ if [ "${SKIP_CODEGEN:-0}" != "1" ]; then
 fi
 
 echo "==> Building Android release APK"
-(cd "$ROOT/app" && flutter build apk --release)
+(cd "$ROOT/app" && flutter pub get && flutter build apk --release)
 
 APK="$ROOT/app/build/app/outputs/flutter-apk/app-release.apk"
 echo ""
