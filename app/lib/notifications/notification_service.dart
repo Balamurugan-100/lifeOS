@@ -350,4 +350,44 @@ class NotificationService {
       ),
     );
   }
+
+  static const int _pomodoroAlertId = 99001;
+
+  /// Schedules a one-shot OS notification when a Pomodoro phase finishes, so
+  /// locking the phone or switching apps still alerts the user.
+  Future<void> schedulePomodoroAlert({
+    required Duration delay,
+    required String title,
+    required String body,
+  }) async {
+    if (delay <= Duration.zero) return;
+    try {
+      final target = tz.TZDateTime.now(tz.local).add(delay);
+      await _localNotificationsPlugin.zonedSchedule(
+        id: _pomodoroAlertId,
+        title: title,
+        body: body,
+        scheduledDate: target,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'lifeos_pomodoro_id',
+            'LifeOS Pomodoro',
+            channelDescription: 'Alerts when a Pomodoro focus or break block ends',
+            importance: Importance.max,
+            priority: Priority.max,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+    } catch (_) {
+      // Ignore in headless test environment.
+    }
+  }
+
+  Future<void> cancelPomodoroAlert() async {
+    try {
+      await _localNotificationsPlugin.cancel(id: _pomodoroAlertId);
+    } catch (_) {}
+  }
 }

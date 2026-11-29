@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lifeos_tasks/lifeos_tasks.dart';
 
 import '../app.dart';
+import '../notifications/notification_service.dart';
 import '../theme/theme_controller.dart';
 import 'time_format.dart';
 import 'time_providers.dart';
@@ -80,6 +81,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     }
 
     _engine.start();
+    _schedulePhaseNotification();
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
     if (mounted) setState(() {});
@@ -88,7 +90,24 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   void _pause() {
     _ticker?.cancel();
     _engine.pause();
+    ref.read(notificationServiceProvider).cancelPomodoroAlert();
     setState(() {});
+  }
+
+  void _schedulePhaseNotification() {
+    final st = _engine.state;
+    if (!st.isRunning || st.phase == PomodoroPhase.finished) return;
+    final title = st.phase == PomodoroPhase.focus
+        ? 'Focus block complete'
+        : 'Break over';
+    final body = st.phase == PomodoroPhase.focus
+        ? 'Great work! Time for a ${st.round % _engine.config.longBreakEvery == 0 ? 'long' : 'short'} break.'
+        : 'Ready for your next focus round.';
+    ref.read(notificationServiceProvider).schedulePomodoroAlert(
+          delay: st.remaining,
+          title: title,
+          body: body,
+        );
   }
 
   Future<void> _onTick() async {
@@ -138,6 +157,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
 
   Future<void> _reset() async {
     _ticker?.cancel();
+    await ref.read(notificationServiceProvider).cancelPomodoroAlert();
     await _stopActiveSession();
     _engine.reset();
     if (mounted) setState(() {});
@@ -148,6 +168,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     setState(() => _saving = true);
     _ticker?.cancel();
     _engine.pause();
+    await ref.read(notificationServiceProvider).cancelPomodoroAlert();
     await _stopActiveSession();
     if (mounted) {
       Navigator.of(context).pop();
