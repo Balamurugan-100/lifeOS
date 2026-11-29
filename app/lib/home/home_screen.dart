@@ -11,6 +11,8 @@ import '../navigation/task_screen.dart';
 import '../quick_capture/command_palette_modal.dart';
 import '../theme/theme_controller.dart';
 import '../time/pomodoro_screen.dart';
+import '../time/time_providers.dart';
+import 'daily_priorities_service.dart';
 import 'home_controller.dart';
 import 'insights_section.dart';
 import 'summary_section.dart';
@@ -354,6 +356,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
             children: [
               _buildGreetingHeader(isDark),
               _buildTimeCard(visible, isDark),
+              _buildTopPrioritiesCard(isDark),
               const InsightsSection(),
               for (final summary in visible)
                 SummarySection(
@@ -500,6 +503,74 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
             icon: const Icon(Icons.play_arrow_rounded, size: 18),
             label: const Text('Focus'),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopPrioritiesCard(bool isDark) {
+    final pinnedIds = ref.watch(dailyPrioritiesProvider);
+    if (pinnedIds.isEmpty) return const SizedBox.shrink();
+    final tasks = ref.watch(taskListProvider).valueOrNull ?? const [];
+    final pinnedTasks = tasks
+        .where((t) => pinnedIds.contains(t.id) && t.deletedAt == null)
+        .toList();
+    if (pinnedTasks.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      key: const Key('today-top3-card'),
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? LifeOSPalette.surfaceCard : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: LifeOSPalette.teal.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.push_pin_rounded, size: 16, color: LifeOSPalette.teal),
+              const SizedBox(width: 8),
+              const Text(
+                'Focus Today (Top 3)',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final task in pinnedTasks)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Checkbox(
+                value: task.isCompleted,
+                onChanged: (_) async {
+                  final repo = await ref.read(taskRepositoryProvider.future);
+                  await repo.toggle(task.id);
+                  ref.invalidate(taskListProvider);
+                  _refresh();
+                },
+              ),
+              title: Text(
+                task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  decoration:
+                      task.isCompleted ? TextDecoration.lineThrough : null,
+                ),
+              ),
+              trailing: IconButton(
+                tooltip: 'Start Pomodoro',
+                icon: const Icon(Icons.timer_outlined, size: 19),
+                onPressed: () => _push(PomodoroScreen(initialTask: task)),
+              ),
+            ),
         ],
       ),
     );

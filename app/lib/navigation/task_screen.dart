@@ -4,6 +4,7 @@ import 'package:lifeos_core/lifeos_core.dart';
 import 'package:lifeos_tasks/lifeos_tasks.dart';
 
 import '../app.dart';
+import '../home/daily_priorities_service.dart';
 import '../home/home_controller.dart';
 import '../time/pomodoro_screen.dart';
 import '../time/time_format.dart';
@@ -849,6 +850,36 @@ class _TaskTile extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (!task.isCompleted)
+                Builder(
+                  builder: (context) {
+                    final pinnedIds = ref.watch(dailyPrioritiesProvider);
+                    final isPinned = pinnedIds.contains(task.id);
+                    return IconButton(
+                      key: Key('pin-task-${task.id}'),
+                      tooltip: isPinned ? 'Unpin from Today' : 'Pin to Today (Top 3)',
+                      iconSize: 19,
+                      color: isPinned
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
+                      icon: Icon(
+                        isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                      ),
+                      onPressed: () async {
+                        final ok = await ref
+                            .read(dailyPrioritiesProvider.notifier)
+                            .toggle(task.id);
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Top 3 limit reached — unpin one first.'),
+                            ),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
               IconButton(
                 key: Key('track-time-${task.id}'),
                 tooltip: 'Start Pomodoro',
