@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifeos_app/app.dart';
 import 'package:lifeos_app/home/home_screen.dart';
+import 'package:lifeos_app/navigation/finance/mutual_funds_service.dart';
 import 'package:lifeos_app/navigation/finance/salary_day_service.dart';
 import 'package:lifeos_app/navigation/task_screen.dart';
 import 'package:lifeos_app/sync/google_drive_sync_service.dart';
@@ -114,6 +115,37 @@ void main() {
     await service.markPlannedForMonth(DateTime(2026, 11, 5));
     expect(await service.shouldPromptToday(DateTime(2026, 11, 6)), isFalse);
     expect(await service.shouldPromptToday(DateTime(2026, 12, 5)), isTrue);
+
+    // Edge case: salary day 31 clamps to Feb 28 on non-leap years.
+    await service.setSalaryDay(31);
+    expect(await service.shouldPromptToday(DateTime(2027, 2, 27)), isFalse);
+    expect(await service.shouldPromptToday(DateTime(2027, 2, 28)), isTrue);
+  });
+
+  test('MutualFundsService logs monthly SIP idempotently and tracks returns',
+      () async {
+    final service = MutualFundsService();
+    const holding = MutualFundHolding(
+      id: 'mf1',
+      name: 'Nifty 50 Index',
+      category: 'Index',
+      monthlySip: 5000,
+      investedAmount: 50000,
+      currentValue: 55000,
+      sipDay: 5,
+    );
+    await service.upsert(holding);
+
+    final feb = DateTime(2026, 2, 5);
+    final afterFirst = await service.logMonthlySip(holding, feb);
+    expect(afterFirst.investedAmount, 55000);
+    expect(afterFirst.currentValue, 60000);
+    expect(afterFirst.isSipLoggedFor(feb), isTrue);
+
+    // Logging again in the same month is a no-op.
+    final afterSecond = await service.logMonthlySip(afterFirst, feb);
+    expect(afterSecond.investedAmount, 55000);
+    expect(afterSecond.gain, 5000);
   });
 
   test('GoogleDriveSyncService backs up and restores across databases',
