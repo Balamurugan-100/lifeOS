@@ -846,11 +846,66 @@ class _HabitDialogState extends State<_HabitDialog> {
             ),
             if (_type == ScheduleType.weekly) ...[
               const SizedBox(height: 14),
-              const Text(
-                'Repeat on Days',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Custom Days',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    '${_days.length} day${_days.length == 1 ? '' : 's'}/wk',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  ActionChip(
+                    key: const Key('habit-preset-3d'),
+                    label: const Text('3d (M/W/F)', style: TextStyle(fontSize: 11)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      _days
+                        ..clear()
+                        ..addAll([DateTime.monday, DateTime.wednesday, DateTime.friday]);
+                    }),
+                  ),
+                  ActionChip(
+                    key: const Key('habit-preset-4d'),
+                    label: const Text('4d (M/T/Th/F)', style: TextStyle(fontSize: 11)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      _days
+                        ..clear()
+                        ..addAll([
+                          DateTime.monday,
+                          DateTime.tuesday,
+                          DateTime.thursday,
+                          DateTime.friday,
+                        ]);
+                    }),
+                  ),
+                  ActionChip(
+                    key: const Key('habit-preset-weekend'),
+                    label: const Text('Weekends', style: TextStyle(fontSize: 11)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      _days
+                        ..clear()
+                        ..addAll([DateTime.saturday, DateTime.sunday]);
+                    }),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
