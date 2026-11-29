@@ -242,7 +242,7 @@ class NotificationService {
       final list = jsonDecode(raw) as List;
       final parsed = list
           .map((e) => NotificationScheduleItem.fromJson(e as Map<String, dynamic>))
-          .where((i) => _knownKeys.contains(i.key))
+          .where((i) => _knownKeys.contains(i.key) || i.key.startsWith('custom_'))
           .toList();
       // Fold anything a previous install persisted for a since-removed domain
       // into a freshly seeded default, and repersist so the prune sticks.
@@ -279,6 +279,34 @@ class NotificationService {
       all.add(updated);
     }
     await saveSchedules(all);
+  }
+
+  Future<void> deleteSchedule(String key) async {
+    if (!key.startsWith('custom_')) return;
+    final list = (await getSchedules()).where((i) => i.key != key).toList();
+    await saveSchedules(list);
+  }
+
+  Future<void> addCustomReminder({
+    required String title,
+    required String message,
+    required int hour,
+    required int minute,
+  }) async {
+    final list = [...await getSchedules()];
+    list.add(
+      NotificationScheduleItem(
+        key: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+        title: title,
+        message: message,
+        hour: hour,
+        minute: minute,
+        isEnabled: true,
+        iconCode: Icons.notifications_active_rounded.codePoint,
+        colorHex: '#2DD4BF',
+      ),
+    );
+    await saveSchedules(list);
   }
 
   Future<void> resetToDefaults() async {

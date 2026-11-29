@@ -44,12 +44,99 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     service.triggerLocalNotification(context, item);
   }
 
+  Future<void> _addCustomReminder() async {
+    final titleCtrl = TextEditingController();
+    final msgCtrl = TextEditingController();
+    TimeOfDay selectedTime = const TimeOfDay(hour: 18, minute: 0);
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Add Custom Reminder'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('customReminderTitleField'),
+                controller: titleCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Title',
+                  hintText: 'e.g. Drink water / Stretch',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('customReminderMsgField'),
+                controller: msgCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Message (optional)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.access_time_rounded),
+                title: Text('Time: ${selectedTime.format(ctx)}'),
+                trailing: const Text('Change'),
+                onTap: () async {
+                  final picked = await showTimePicker(
+                    context: ctx,
+                    initialTime: selectedTime,
+                  );
+                  if (picked != null) {
+                    setDialogState(() => selectedTime = picked);
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('saveCustomReminderBtn'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final title = titleCtrl.text.trim();
+    final msg = msgCtrl.text.trim();
+    titleCtrl.dispose();
+    msgCtrl.dispose();
+
+    if (ok == true && title.isNotEmpty) {
+      await ref.read(notificationServiceProvider).addCustomReminder(
+            title: title,
+            message: msg.isEmpty ? 'Daily custom reminder' : msg,
+            hour: selectedTime.hour,
+            minute: selectedTime.minute,
+          );
+      ref.invalidate(notificationsListProvider);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final schedulesAsync = ref.watch(notificationsListProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        key: const Key('addCustomReminderFab'),
+        onPressed: _addCustomReminder,
+        icon: const Icon(Icons.add_alarm_rounded),
+        label: const Text('Custom'),
+      ),
       appBar: AppBar(
         title: const Text('🔔 Notifications & Alerts', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
@@ -223,10 +310,26 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     ),
                   ),
                 ),
-                TextButton.icon(
-                  icon: const Icon(Icons.send_rounded, size: 14),
-                  label: const Text('Test Alert', style: TextStyle(fontSize: 12)),
-                  onPressed: () => _testTrigger(item),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (item.key.startsWith('custom_'))
+                      IconButton(
+                        tooltip: 'Delete reminder',
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        onPressed: () async {
+                          await ref
+                              .read(notificationServiceProvider)
+                              .deleteSchedule(item.key);
+                          ref.invalidate(notificationsListProvider);
+                        },
+                      ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.send_rounded, size: 14),
+                      label: const Text('Test Alert', style: TextStyle(fontSize: 12)),
+                      onPressed: () => _testTrigger(item),
+                    ),
+                  ],
                 ),
               ],
             ),
