@@ -105,7 +105,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Configure the exact time you want reminders for tasks, time tracking, and habit check-ins.',
+                            'Configure the exact time you want reminders for tasks, Pomodoro focus, habits, and daily finance review.',
                             style: TextStyle(fontSize: 11, color: isDark ? Colors.white60 : Colors.black54),
                           ),
                         ],

@@ -45,6 +45,7 @@ void main() {
     expect(find.text('Task deadlines'), findsOneWidget);
     expect(find.text('Start a focus block'), findsOneWidget);
     expect(find.text('Habit check-in'), findsOneWidget);
+    expect(find.text('Daily finance review'), findsOneWidget);
 
     // Schedules for the removed domains must not survive the prune.
     expect(find.text('Morning Kickstart'), findsNothing);
@@ -58,13 +59,13 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  test('a fresh install seeds exactly the three surviving defaults', () async {
+  test('a fresh install seeds exactly the four surviving defaults', () async {
     final service = NotificationService();
     final schedules = await service.getSchedules();
 
     expect(
       schedules.map((s) => s.key),
-      ['task_deadlines', 'time_tracking', 'habits_check'],
+      ['task_deadlines', 'time_tracking', 'habits_check', 'finance_review'],
     );
     expect(schedules.every((s) => s.isEnabled), isTrue);
   });
@@ -86,8 +87,8 @@ void main() {
     expect(
       schedules.map((s) => s.key),
       // Sorted by time: task_deadlines 09:00, time_tracking 11:00,
-      // habits_check 13:30.
-      ['task_deadlines', 'time_tracking', 'habits_check'],
+      // habits_check 13:30, finance_review 22:00.
+      ['task_deadlines', 'time_tracking', 'habits_check', 'finance_review'],
     );
     expect(schedules.any((s) => s.key == 'morning_rituals'), isFalse);
     expect(schedules.any((s) => s.key == 'sleep_bedtime'), isFalse);

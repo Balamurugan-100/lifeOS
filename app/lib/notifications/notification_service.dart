@@ -38,6 +38,7 @@ class NotificationScheduleItem {
         'task_deadlines' => Icons.checklist_rounded,
         'time_tracking' => Icons.timer_outlined,
         'habits_check' => Icons.local_fire_department_rounded,
+        'finance_review' => Icons.account_balance_wallet_rounded,
         _ => Icons.notifications_active_rounded,
       };
 
@@ -176,13 +177,14 @@ class NotificationService {
     }
   }
 
-  /// The three reminders that map onto the surviving domains. Anything a
+  /// The four reminders that map onto the surviving domains. Anything a
   /// previous install persisted for a removed domain is dropped by
   /// [getSchedules], which filters against these keys.
   static const List<String> _knownKeys = [
     'task_deadlines',
     'time_tracking',
     'habits_check',
+    'finance_review',
   ];
 
   static List<NotificationScheduleItem> get _defaults => [
@@ -199,7 +201,7 @@ class NotificationService {
         NotificationScheduleItem(
           key: 'time_tracking',
           title: 'Start a focus block',
-          message: 'Open a task and run a 25-minute Pomodoro to log your time.',
+          message: 'Pick a task and start a fullscreen Pomodoro focus session.',
           hour: 11,
           minute: 0,
           isEnabled: true,
@@ -215,6 +217,16 @@ class NotificationService {
           isEnabled: true,
           iconCode: Icons.local_fire_department_rounded.codePoint,
           colorHex: '#7FA86F',
+        ),
+        NotificationScheduleItem(
+          key: 'finance_review',
+          title: 'Daily finance review',
+          message: 'Log today\'s expenses and review your spending before bed.',
+          hour: 22,
+          minute: 0,
+          isEnabled: true,
+          iconCode: Icons.account_balance_wallet_rounded.codePoint,
+          colorHex: '#D4A373',
         ),
       ];
 
