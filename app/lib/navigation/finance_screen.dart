@@ -13,6 +13,8 @@ import 'finance/budget_sheet.dart';
 import 'finance/category_icon_helper.dart';
 import 'finance/finance_preset.dart';
 import 'finance/reconcile_wizard_screen.dart';
+import 'finance/salary_budget_planner_dialog.dart';
+import 'finance/salary_day_service.dart';
 
 class FinanceScreen extends ConsumerStatefulWidget {
   const FinanceScreen({super.key});
@@ -28,12 +30,27 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   List<FinancePreset> _presets = FinancePreset.defaultPresets;
+  final SalaryDayService _salaryDayService = SalaryDayService();
+  bool _showSalaryDayBanner = false;
+  int _salaryDay = 1;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     _loadCustomPresets();
+    _loadSalaryDayState();
+  }
+
+  Future<void> _loadSalaryDayState() async {
+    final day = await _salaryDayService.getSalaryDay();
+    final shouldPrompt = await _salaryDayService.shouldPromptToday(todayLocal());
+    if (mounted) {
+      setState(() {
+        _salaryDay = day;
+        _showSalaryDayBanner = shouldPrompt;
+      });
+    }
   }
 
   Future<void> _loadCustomPresets() async {
@@ -141,6 +158,19 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
       note: result.note,
     );
     _refresh();
+
+    // If the user logged a salary income, prompt them to plan their budget.
+    final catName = categories
+        .cast<FinanceCategory?>()
+        .firstWhere((c) => c?.id == result.categoryId, orElse: () => null)
+        ?.name
+        .toLowerCase();
+    final noteLower = result.note?.toLowerCase() ?? '';
+    if (mounted &&
+        result.type == TransactionType.income &&
+        (noteLower.contains('salary') || (catName?.contains('salary') ?? false))) {
+      await _openSalaryPlanner(initialSalary: result.amount);
+    }
   }
 
   Future<void> _quickLogPreset({
@@ -222,6 +252,88 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
     _refresh();
   }
 
+  Future<void> _openSalaryPlanner({double? initialSalary}) async {
+    final repo = await ref.read(financeRepositoryProvider.future);
+    final categories = await repo.getCategories();
+    final budgets = await repo.getBudgets();
+    final accounts = await repo.getAccounts();
+    final lastIncome = initialSalary ?? await _salaryDayService.getLastIncome();
+    final lastSavings = await _salaryDayService.getLastSavings();
+    if (!mounted) return;
+
+    final result = await showDialog<
+        ({double salary, double savings, Map<String, double> budgets})>(
+      context: context,
+      builder: (_) => SalaryBudgetPlannerDialog(
+        categories: categories,
+        existingBudgets: budgets,
+        initialSalary: lastIncome,
+        initialSavings: lastSavings,
+        currencySymbol: accounts.isNotEmpty ? accounts.first.currencySymbol : '₹',
+      ),
+    );
+
+    if (result == null || !mounted) return;
+    for (final entry in result.budgets.entries) {
+      await repo.setBudget(
+        categoryId: entry.key,
+        monthlyLimit: entry.value,
+      );
+    }
+    await _salaryDayService.savePlanTargets(
+      income: result.salary,
+      savingsGoal: result.savings,
+      now: todayLocal(),
+    );
+    if (mounted) {
+      setState(() => _showSalaryDayBanner = false);
+      _refresh();
+    }
+  }
+
+  Future<void> _pickSalaryDay() async {
+    int selected = _salaryDay;
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Salary Day of Month'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('LifeOS will prompt you to plan your monthly budget & savings on this day.'),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                initialValue: selected,
+                items: [
+                  for (int d = 1; d <= 31; d++)
+                    DropdownMenuItem(value: d, child: Text('Day $d')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => selected = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, selected),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) {
+      await _salaryDayService.setSalaryDay(picked);
+      await _loadSalaryDayState();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -229,6 +341,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Finance'),
+        actions: [
+          IconButton(
+            key: const Key('salaryPlannerBtn'),
+            tooltip: 'Plan Salary Budget',
+            icon: const Icon(Icons.savings_outlined),
+            onPressed: () => _openSalaryPlanner(),
+          ),
+          IconButton(
+            key: const Key('salaryDaySettingsBtn'),
+            tooltip: 'Salary Day (Day $_salaryDay)',
+            icon: const Icon(Icons.event_repeat_outlined),
+            onPressed: _pickSalaryDay,
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
@@ -986,6 +1112,56 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (_showSalaryDayBanner) ...[
+          Card(
+            key: const Key('salary-day-banner'),
+            elevation: 0,
+            color: Theme.of(context)
+                .colorScheme
+                .secondaryContainer
+                .withValues(alpha: 0.6),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.savings_rounded, size: 22),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Salary Day! Plan your month',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        Text(
+                          'Set your savings goal and category budgets for Day 1.',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await _salaryDayService.markPlannedForMonth(todayLocal());
+                      if (mounted) setState(() => _showSalaryDayBanner = false);
+                    },
+                    child: const Text('Later'),
+                  ),
+                  FilledButton(
+                    key: const Key('salaryPlanNowBtn'),
+                    onPressed: () => _openSalaryPlanner(),
+                    child: const Text('Plan'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
