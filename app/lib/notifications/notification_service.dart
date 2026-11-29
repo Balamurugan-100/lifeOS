@@ -370,13 +370,18 @@ class NotificationService {
         scheduledDate: target,
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
-            'lifeos_pomodoro_id',
-            'LifeOS Pomodoro',
-            channelDescription: 'Alerts when a Pomodoro focus or break block ends',
+            'lifeos_pomodoro_alarm_id',
+            'LifeOS Pomodoro Alarm',
+            channelDescription: 'Alarm alerts when a Pomodoro focus or break block ends',
             importance: Importance.max,
             priority: Priority.max,
+            category: AndroidNotificationCategory.alarm,
+            audioAttributesUsage: AudioAttributesUsage.alarm,
+            playSound: true,
+            enableVibration: true,
+            fullScreenIntent: true,
           ),
-          iOS: DarwinNotificationDetails(),
+          iOS: DarwinNotificationDetails(presentSound: true),
         ),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       );

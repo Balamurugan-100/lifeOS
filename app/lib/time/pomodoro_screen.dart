@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lifeos_tasks/lifeos_tasks.dart';
 
@@ -112,6 +113,11 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
 
     // When a focus block completes and transitions into a break/finished,
     // close the recorded TimeSession so the focus minutes are persisted.
+    if (prevPhase != nextState.phase) {
+      unawaited(HapticFeedback.heavyImpact());
+      unawaited(SystemSound.play(SystemSoundType.alert));
+      _schedulePhaseNotification();
+    }
     if (prevPhase == PomodoroPhase.focus &&
         nextState.phase != PomodoroPhase.focus) {
       await _stopActiveSession();
