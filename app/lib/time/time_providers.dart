@@ -4,6 +4,7 @@ import 'package:lifeos_tasks/lifeos_tasks.dart';
 
 import '../app.dart';
 import '../home/home_controller.dart';
+import '../home/insights_section.dart';
 
 /// Live task list for the Tasks screen (T041).
 final taskListProvider = FutureProvider<List<Task>>((ref) async {
@@ -59,6 +60,7 @@ void invalidateTime(WidgetRef ref) {
   ref.invalidate(timeBreakdownProvider);
   ref.invalidate(timeWeekStripProvider);
   ref.invalidate(summariesProvider);
+  ref.invalidate(allDomainInsightsProvider);
 }
 
 /// One task's contribution to a period, already joined against the task list.

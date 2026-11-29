@@ -8,10 +8,10 @@ import '../navigation/finance_screen.dart';
 import '../navigation/habit_screen.dart';
 import '../navigation/notifications_screen.dart';
 import '../navigation/task_screen.dart';
-import '../navigation/time_screen.dart';
 import '../quick_capture/command_palette_modal.dart';
 import '../theme/theme_controller.dart';
 import 'home_controller.dart';
+import 'insights_section.dart';
 import 'summary_section.dart';
 
 /// The mobile-first home overview for the three surviving domains — Tasks
@@ -34,10 +34,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
 
   static const int _todayTab = 0;
   static const int _tasksTab = 1;
-  static const int _timeTab = 2;
-  static const int _habitsTab = 3;
-  static const int _financeTab = 4;
-  static const int _moreTab = 5;
+  static const int _habitsTab = 2;
+  static const int _financeTab = 3;
+  static const int _moreTab = 4;
 
   @override
   void didChangeDependencies() {
@@ -190,12 +189,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
             label: 'Tasks',
           ),
           NavigationDestination(
-            key: Key('nav-time'),
-            icon: Icon(Icons.timer_outlined),
-            selectedIcon: Icon(Icons.timer_rounded),
-            label: 'Time',
-          ),
-          NavigationDestination(
             key: Key('nav-habits'),
             icon: Icon(Icons.loop_outlined),
             selectedIcon: Icon(Icons.loop_rounded),
@@ -217,7 +210,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
       ),
       body: switch (_currentTabIndex) {
         _tasksTab => const TaskScreen(),
-        _timeTab => const TimeScreen(),
         _habitsTab => const HabitScreen(),
         _financeTab => const FinanceScreen(),
         _moreTab => _buildMoreTab(isDark),
@@ -228,7 +220,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
 
   String get _tabTitle => switch (_currentTabIndex) {
         _tasksTab => 'Tasks',
-        _timeTab => 'Time',
         _habitsTab => 'Habits',
         _financeTab => 'Finance',
         _moreTab => 'More',
@@ -273,6 +264,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
             children: [
               _buildGreetingHeader(isDark),
               _buildTimeCard(visible, isDark),
+              const InsightsSection(),
               for (final summary in visible)
                 SummarySection(
                   summary: summary,
@@ -413,8 +405,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
             ),
           ),
           TextButton(
-            onPressed: () => _selectTab(_timeTab),
-            child: const Text('Time'),
+            onPressed: () => _selectTab(_tasksTab),
+            child: const Text('Focus'),
           ),
         ],
       ),
@@ -423,8 +415,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
 
   void _openDomainTab(String domainKey) {
     final tab = switch (domainKey) {
-      'tasks' => _tasksTab,
-      'time' => _timeTab,
+      'tasks' || 'time' => _tasksTab,
       'habits' => _habitsTab,
       'finance' => _financeTab,
       _ => _todayTab,
@@ -442,15 +433,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
           tileKey: const Key('moreNotifications'),
           icon: Icons.notifications_none_rounded,
           title: 'Reminders',
-          subtitle: 'Daily nudges for tasks, time and habits',
+          subtitle: 'Daily nudges for tasks, Pomodoro, habits & finance',
           accent: LifeOSPalette.teal,
           onTap: () => _push(const NotificationsScreen()),
         ),
         _MoreTile(
           tileKey: const Key('moreExport'),
           icon: Icons.ios_share,
-          title: 'Export data',
-          subtitle: 'JSON snapshot or a daily Markdown digest',
+          title: 'Export & Sync',
+          subtitle: 'JSON snapshot, daily digest & Google Drive sync',
           accent: LifeOSPalette.sage,
           onTap: () => _push(const ExportScreen()),
         ),
