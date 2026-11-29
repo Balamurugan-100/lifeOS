@@ -10,6 +10,7 @@ import '../navigation/notifications_screen.dart';
 import '../navigation/task_screen.dart';
 import '../quick_capture/command_palette_modal.dart';
 import '../theme/theme_controller.dart';
+import '../time/pomodoro_screen.dart';
 import 'home_controller.dart';
 import 'insights_section.dart';
 import 'summary_section.dart';
@@ -404,9 +405,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
               ],
             ),
           ),
-          TextButton(
-            onPressed: () => _selectTab(_tasksTab),
-            child: const Text('Focus'),
+          FilledButton.tonalIcon(
+            key: const Key('today-start-pomo-btn'),
+            onPressed: () => _push(const PomodoroScreen()),
+            icon: const Icon(Icons.play_arrow_rounded, size: 18),
+            label: const Text('Focus'),
           ),
         ],
       ),
