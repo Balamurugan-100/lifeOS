@@ -236,10 +236,16 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
     }
   }
 
-  Future<void> _setBudget(List<FinanceCategory> categories) async {
+  Future<void> _setBudget(
+    List<FinanceCategory> categories, {
+    CategoryBudget? existing,
+  }) async {
     final result = await showDialog<({String categoryId, double monthlyLimit})>(
       context: context,
-      builder: (_) => SetBudgetDialog(categories: categories),
+      builder: (_) => SetBudgetDialog(
+        categories: categories,
+        existing: existing,
+      ),
     );
 
     if (result == null || !mounted) return;
@@ -249,6 +255,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
       categoryId: result.categoryId,
       monthlyLimit: result.monthlyLimit,
     );
+    _refresh();
+  }
+
+  Future<void> _deleteBudget(String id) async {
+    final repo = await ref.read(financeRepositoryProvider.future);
+    await repo.deleteBudget(id);
     _refresh();
   }
 
@@ -1100,6 +1112,97 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
     );
   }
 
+  Widget _buildOverallBudgetSummary(
+    BuildContext context,
+    List<CategoryBudget> budgets,
+    Map<String, double> spending,
+  ) {
+    final totalBudget = budgets.fold<double>(0, (s, b) => s + b.monthlyLimit);
+    final totalSpent = budgets.fold<double>(
+      0,
+      (s, b) => s + (spending[b.categoryId] ?? 0.0),
+    );
+    final remaining = totalBudget - totalSpent;
+    final now = todayLocal();
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final remainingDays = (daysInMonth - now.day + 1).clamp(1, 31);
+    final safeDaily = remaining > 0 ? remaining / remainingDays : 0.0;
+    final progress = totalBudget > 0 ? (totalSpent / totalBudget) : 0.0;
+    final theme = Theme.of(context);
+
+    return Card(
+      key: const Key('overall-budget-summary'),
+      elevation: 0,
+      color: theme.colorScheme.primaryContainer.withValues(alpha: 0.25),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: theme.colorScheme.primary.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Budget Overview',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: remaining >= 0
+                        ? Colors.green.withValues(alpha: 0.14)
+                        : Colors.red.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    remaining >= 0
+                        ? 'Safe/day: ₹${safeDaily.toStringAsFixed(0)}'
+                        : 'Over by ₹${remaining.abs().toStringAsFixed(0)}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: remaining >= 0
+                          ? Colors.green.shade800
+                          : Colors.red.shade700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress.clamp(0.0, 1.0),
+                minHeight: 8,
+                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                valueColor: AlwaysStoppedAnimation(
+                  progress > 1.0 ? Colors.red : theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '₹${totalSpent.toStringAsFixed(0)} spent of ₹${totalBudget.toStringAsFixed(0)} · $remainingDays day${remainingDays == 1 ? '' : 's'} left',
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBudgetsTab(
     BuildContext context,
     List<FinanceCategory> categories,
@@ -1208,7 +1311,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
               ),
             ),
           )
-        else
+        else ...[
+          _buildOverallBudgetSummary(context, budgets, spending),
+          const SizedBox(height: 12),
           ...budgets.map((b) {
             final cat = catById[b.categoryId];
             final color = CategoryIconHelper.getColor(cat?.colorHex);
@@ -1233,71 +1338,84 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                               .withValues(alpha: 0.5)),
                 ),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 16,
-                          backgroundColor: color.withValues(alpha: 0.2),
-                          child: Icon(
-                            CategoryIconHelper.getIcon(cat?.iconName),
-                            color: color,
-                            size: 18,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _setBudget(categories, existing: b),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 16,
+                            backgroundColor: color.withValues(alpha: 0.2),
+                            child: Icon(
+                              CategoryIconHelper.getIcon(cat?.iconName),
+                              color: color,
+                              size: 18,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            cat?.name ?? 'Category',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              cat?.name ?? 'Category',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
                           ),
-                        ),
-                        Text(
-                          '₹${spent.toStringAsFixed(0)} / ₹${b.monthlyLimit.toStringAsFixed(0)}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: isOver
-                                ? Colors.red.shade700
-                                : (isWarning ? Colors.orange.shade800 : null),
+                          Text(
+                            '₹${spent.toStringAsFixed(0)} / ₹${b.monthlyLimit.toStringAsFixed(0)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isOver
+                                  ? Colors.red.shade700
+                                  : (isWarning ? Colors.orange.shade800 : null),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress.clamp(0.0, 1.0),
-                        minHeight: 8,
-                        backgroundColor: Colors.grey.shade200,
-                        valueColor: AlwaysStoppedAnimation(
-                          isOver
-                              ? Colors.red
-                              : (isWarning ? Colors.orange : Colors.green),
+                          IconButton(
+                            tooltip: 'Delete budget',
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _deleteBudget(b.id),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: progress.clamp(0.0, 1.0),
+                          minHeight: 8,
+                          backgroundColor: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          valueColor: AlwaysStoppedAnimation(
+                            isOver
+                                ? Colors.red
+                                : (isWarning ? Colors.orange : Colors.green),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      isOver
-                          ? 'Exceeded by ₹${(spent - b.monthlyLimit).toStringAsFixed(0)}'
-                          : '₹${(b.monthlyLimit - spent).toStringAsFixed(0)} remaining (${(progress * 100).toInt()}% used)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isOver
-                            ? Colors.red.shade700
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                      const SizedBox(height: 6),
+                      Text(
+                        isOver
+                            ? 'Exceeded by ₹${(spent - b.monthlyLimit).toStringAsFixed(0)}'
+                            : '₹${(b.monthlyLimit - spent).toStringAsFixed(0)} remaining (${(progress * 100).toInt()}% used) · Tap to edit',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isOver
+                              ? Colors.red.shade700
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
           }),
+        ],
 
         const SizedBox(height: 24),
         Text(

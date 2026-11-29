@@ -49,11 +49,14 @@ class SalaryDayService {
 
   /// True when today is on or after the configured salary day and the user has
   /// not yet planned/dismissed this month's salary budget.
+  /// Clamps salary day to the last day of the month (e.g. 31 -> 28 in Feb).
   Future<bool> shouldPromptToday(DateTime now) async {
     final prefs = await SharedPreferences.getInstance();
     final salaryDay = prefs.getInt(_kSalaryDayKey) ?? 1;
     final lastPlanned = prefs.getString(_kLastPlannedMonthKey);
     if (lastPlanned == monthKey(now)) return false;
-    return now.day >= salaryDay;
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final effectiveDay = salaryDay > daysInMonth ? daysInMonth : salaryDay;
+    return now.day >= effectiveDay;
   }
 }
