@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show InsertMode, Value;
 import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
@@ -15,6 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app.dart';
 import '../navigation/finance/mutual_funds_service.dart';
 import '../navigation/finance/salary_day_service.dart';
+import '../notifications/notification_service.dart';
+import '../theme/theme_controller.dart';
 
 /// Abstraction over Google Drive backup transport so [GoogleDriveSyncService]
 /// can be unit-tested without real Google Sign-In or network calls.
@@ -294,15 +297,24 @@ class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
       final envelope = await exporter.buildEnvelope();
       final mfList = await MutualFundsService().loadAll();
       final salaryDay = await SalaryDayService().getSalaryDay();
+      final prefs = await SharedPreferences.getInstance();
       envelope['extras'] = <String, dynamic>{
         'mutualFunds': [for (final mf in mfList) mf.toJson()],
         'salaryDay': salaryDay,
+        'settings': <String, dynamic>{
+          'themeMode': prefs.getString('lifeos_theme_mode'),
+          'notificationSchedules': prefs.getString('notifications.schedules_v1'),
+          'financePresets': prefs.getString('finance_custom_presets'),
+          'salaryLastIncome': prefs.getDouble('finance.salary_last_income'),
+          'salaryLastSavings': prefs.getDouble('finance.salary_last_savings'),
+          'salaryLastPlannedMonth':
+              prefs.getString('finance.salary_last_planned_month'),
+        },
       };
       final json = const JsonEncoder.withIndent('  ').convert(envelope);
 
       await _transport.uploadBackup(backupFileName, json);
       final now = DateTime.now().toUtc();
-      final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kLastSyncedKey, now.toIso8601String());
 
       state = state.copyWith(
@@ -511,6 +523,41 @@ class GoogleDriveSyncService extends StateNotifier<GoogleDriveSyncState> {
     final salaryDay = extras['salaryDay'] as int?;
     if (salaryDay != null) {
       await SalaryDayService().setSalaryDay(salaryDay);
+    }
+    final settings = extras['settings'] as Map<String, dynamic>?;
+    if (settings != null) {
+      final prefs = await SharedPreferences.getInstance();
+      final theme = settings['themeMode'] as String?;
+      if (theme != null) {
+        await prefs.setString('lifeos_theme_mode', theme);
+        final mode = switch (theme) {
+          'dark' => ThemeMode.dark,
+          'light' => ThemeMode.light,
+          _ => ThemeMode.system,
+        };
+        await _ref.read(themeModeProvider.notifier).setThemeMode(mode);
+      }
+      final schedules = settings['notificationSchedules'] as String?;
+      if (schedules != null) {
+        await prefs.setString('notifications.schedules_v1', schedules);
+        await NotificationService().initialize();
+      }
+      final presets = settings['financePresets'] as String?;
+      if (presets != null) {
+        await prefs.setString('finance_custom_presets', presets);
+      }
+      final lastIncome = (settings['salaryLastIncome'] as num?)?.toDouble();
+      if (lastIncome != null) {
+        await prefs.setDouble('finance.salary_last_income', lastIncome);
+      }
+      final lastSavings = (settings['salaryLastSavings'] as num?)?.toDouble();
+      if (lastSavings != null) {
+        await prefs.setDouble('finance.salary_last_savings', lastSavings);
+      }
+      final lastPlanned = settings['salaryLastPlannedMonth'] as String?;
+      if (lastPlanned != null) {
+        await prefs.setString('finance.salary_last_planned_month', lastPlanned);
+      }
     }
   }
 }
