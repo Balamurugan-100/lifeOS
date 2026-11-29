@@ -38,90 +38,108 @@ final themeModeProvider =
   return ThemeModeNotifier();
 });
 
-/// The app's colour vocabulary.
-///
-/// Deliberately low-saturation: muted slate surfaces with a single restrained
-/// teal accent, so long sessions stay comfortable instead of glowing. The
-/// three domain hues (teal / sage / clay) are desaturated versions of the old
-/// neon accents and are used sparingly, mostly as small icons and thin rules.
+/// Catppuccin colour vocabulary: Mocha (dark) & Latte (light).
 class LifeOSPalette {
-  // Base background & surfaces (refined deep slate)
-  static const canvas = Color(0xFF0B0F14);
-  static const surfaceDark = Color(0xFF121821);
-  static const surfaceCard = Color(0xFF18202B);
-  static const surfaceCardHover = Color(0xFF202A38);
-  static const borderDark = Color(0xFF273242);
-  static const borderBright = Color(0xFF39485E);
+  // Catppuccin Mocha surfaces
+  static const canvas = Color(0xFF1E1E2E); // Mocha Base
+  static const surfaceDark = Color(0xFF181825); // Mocha Mantle
+  static const surfaceCard = Color(0xFF313244); // Mocha Surface0
+  static const surfaceCardHover = Color(0xFF45475A); // Mocha Surface1
+  static const borderDark = Color(0xFF45475A); // Mocha Surface1
+  static const borderBright = Color(0xFF585B70); // Mocha Surface2
 
-  // Crisp, modern domain accents
-  static const teal = Color(0xFF2DD4BF); // Focus & primary accent
-  static const sage = Color(0xFF4ADE80); // Habits & positive growth
-  static const clay = Color(0xFFF59E0B); // Finance & budgets
-  static const sand = Color(0xFFFBBF24); // Pending & warnings
-  static const rust = Color(0xFFF87171); // Overdue & expenses
-  static const slate = Color(0xFF60A5FA); // Tasks & cloud sync
+  // Catppuccin Mocha accents
+  static const teal = Color(0xFF94E2D5); // Mocha Teal
+  static const sage = Color(0xFFA6E3A1); // Mocha Green
+  static const clay = Color(0xFFFAB387); // Mocha Peach
+  static const sand = Color(0xFFF9E2AF); // Mocha Yellow
+  static const rust = Color(0xFFF38BA8); // Mocha Red
+  static const slate = Color(0xFF89B4FA); // Mocha Blue
 }
 
 class AppTheme {
+  // Catppuccin Latte (Light)
   static final lightTheme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF0D9488),
+    colorScheme: const ColorScheme(
       brightness: Brightness.light,
-      surface: const Color(0xFFF4F6F9),
-      surfaceContainerLowest: const Color(0xFFFFFFFF),
-      surfaceContainerLow: const Color(0xFFEEF2F6),
-      surfaceContainer: const Color(0xFFE5E9F0),
-      surfaceContainerHigh: const Color(0xFFD8DEE8),
+      primary: Color(0xFF179299), // Latte Teal
+      onPrimary: Colors.white,
+      primaryContainer: Color(0xFFCDEEEB),
+      onPrimaryContainer: Color(0xFF0C4A4E),
+      secondary: Color(0xFF40A02B), // Latte Green
+      onSecondary: Colors.white,
+      secondaryContainer: Color(0xFFD7F2D1),
+      onSecondaryContainer: Color(0xFF1D4D12),
+      tertiary: Color(0xFFFE640B), // Latte Peach
+      onTertiary: Colors.white,
+      tertiaryContainer: Color(0xFFFFDFCC),
+      onTertiaryContainer: Color(0xFF5E2502),
+      error: Color(0xFFD20F39), // Latte Red
+      onError: Colors.white,
+      errorContainer: Color(0xFFFAD1D9),
+      onErrorContainer: Color(0xFF5C0619),
+      surface: Color(0xFFEFF1F5), // Latte Base
+      onSurface: Color(0xFF4C4F69), // Latte Text
+      surfaceContainerLowest: Color(0xFFFFFFFF),
+      surfaceContainerLow: Color(0xFFE6E9EF), // Latte Mantle
+      surfaceContainer: Color(0xFFDCE0E8), // Latte Crust
+      surfaceContainerHigh: Color(0xFFCCD0DA), // Latte Surface0
+      surfaceContainerHighest: Color(0xFFBCC0CC), // Latte Surface1
+      onSurfaceVariant: Color(0xFF6C6F85), // Latte Subtext0
+      outline: Color(0xFF9CA0B0), // Latte Overlay0
+      outlineVariant: Color(0xFFDCE0E8),
     ),
-    scaffoldBackgroundColor: const Color(0xFFF4F6F9),
+    scaffoldBackgroundColor: const Color(0xFFEFF1F5),
     cardTheme: CardThemeData(
       elevation: 0,
       color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: Color(0xFFE5E9F0), width: 1),
+        side: const BorderSide(color: Color(0xFFDCE0E8), width: 1),
       ),
     ),
     appBarTheme: const AppBarTheme(
       elevation: 0,
       scrolledUnderElevation: 0,
-      backgroundColor: Color(0xFFF4F6F9),
+      backgroundColor: Color(0xFFEFF1F5),
+      foregroundColor: Color(0xFF4C4F69),
       centerTitle: false,
     ),
   );
 
+  // Catppuccin Mocha (Dark)
   static final darkTheme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: const ColorScheme(
       brightness: Brightness.dark,
       primary: LifeOSPalette.teal,
-      onPrimary: Color(0xFF06201D),
-      primaryContainer: Color(0xFF133834),
-      onPrimaryContainer: Color(0xFF99F6E4),
+      onPrimary: Color(0xFF11111B),
+      primaryContainer: Color(0xFF284647),
+      onPrimaryContainer: Color(0xFF94E2D5),
       secondary: LifeOSPalette.sage,
-      onSecondary: Color(0xFF072112),
-      secondaryContainer: Color(0xFF153222),
-      onSecondaryContainer: Color(0xFFBBF7D0),
+      onSecondary: Color(0xFF11111B),
+      secondaryContainer: Color(0xFF2B4230),
+      onSecondaryContainer: Color(0xFFA6E3A1),
       tertiary: LifeOSPalette.clay,
-      onTertiary: Color(0xFF261703),
-      tertiaryContainer: Color(0xFF38270B),
-      onTertiaryContainer: Color(0xFFFDE68A),
+      onTertiary: Color(0xFF11111B),
+      tertiaryContainer: Color(0xFF47332A),
+      onTertiaryContainer: Color(0xFFFAB387),
       error: LifeOSPalette.rust,
-      onError: Color(0xFF2B0A0A),
-      errorContainer: Color(0xFF3F1618),
-      onErrorContainer: Color(0xFFFECACA),
+      onError: Color(0xFF11111B),
+      errorContainer: Color(0xFF4A2532),
+      onErrorContainer: Color(0xFFF38BA8),
       surface: LifeOSPalette.surfaceDark,
-      onSurface: Color(0xFFF1F5F9),
-      surfaceContainerLowest: LifeOSPalette.canvas,
+      onSurface: Color(0xFFCDD6F4), // Mocha Text
+      surfaceContainerLowest: Color(0xFF11111B), // Mocha Crust
       surfaceContainerLow: LifeOSPalette.surfaceDark,
       surfaceContainer: LifeOSPalette.surfaceCard,
       surfaceContainerHigh: LifeOSPalette.surfaceCardHover,
-      surfaceContainerHighest: Color(0xFF273242),
-      onSurfaceVariant: Color(0xFF94A3B8),
-      outline: Color(0xFF475569),
+      surfaceContainerHighest: LifeOSPalette.borderBright,
+      onSurfaceVariant: Color(0xFFA6ADC8), // Mocha Subtext0
+      outline: Color(0xFF6C7086), // Mocha Overlay0
       outlineVariant: LifeOSPalette.borderDark,
     ),
     scaffoldBackgroundColor: LifeOSPalette.canvas,
