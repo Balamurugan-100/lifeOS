@@ -242,7 +242,12 @@ class NotificationService {
       final list = jsonDecode(raw) as List;
       final parsed = list
           .map((e) => NotificationScheduleItem.fromJson(e as Map<String, dynamic>))
-          .where((i) => _knownKeys.contains(i.key) || i.key.startsWith('custom_'))
+          .where(
+            (i) =>
+                _knownKeys.contains(i.key) ||
+                i.key.startsWith('custom_') ||
+                i.key.startsWith('habit_'),
+          )
           .toList();
       // Fold anything a previous install persisted for a since-removed domain
       // into a freshly seeded default, and repersist so the prune sticks.
@@ -282,8 +287,43 @@ class NotificationService {
   }
 
   Future<void> deleteSchedule(String key) async {
-    if (!key.startsWith('custom_')) return;
+    if (!key.startsWith('custom_') && !key.startsWith('habit_')) return;
     final list = (await getSchedules()).where((i) => i.key != key).toList();
+    await saveSchedules(list);
+  }
+
+  Future<TimeOfDay?> getHabitReminderTime(String habitId) async {
+    final key = 'habit_$habitId';
+    final list = await getSchedules();
+    for (final item in list) {
+      if (item.key == key && item.isEnabled) {
+        return item.time;
+      }
+    }
+    return null;
+  }
+
+  Future<void> setHabitReminder({
+    required String habitId,
+    required String habitName,
+    TimeOfDay? time,
+  }) async {
+    final key = 'habit_$habitId';
+    final list = (await getSchedules()).where((i) => i.key != key).toList();
+    if (time != null) {
+      list.add(
+        NotificationScheduleItem(
+          key: key,
+          title: 'Habit: $habitName',
+          message: 'Time for "$habitName" — keep your streak going!',
+          hour: time.hour,
+          minute: time.minute,
+          isEnabled: true,
+          iconCode: Icons.local_fire_department_rounded.codePoint,
+          colorHex: '#A6E3A1',
+        ),
+      );
+    }
     await saveSchedules(list);
   }
 

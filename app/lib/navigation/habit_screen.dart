@@ -5,6 +5,7 @@ import 'package:lifeos_habits/lifeos_habits.dart';
 
 import '../app.dart';
 import '../home/home_controller.dart';
+import '../notifications/notification_service.dart';
 
 class _HabitDayStatus {
   const _HabitDayStatus({
@@ -323,13 +324,54 @@ class HabitScreen extends ConsumerWidget {
   }
 
   Future<void> _showDefineDialog(BuildContext context, WidgetRef ref) async {
-    final result = await showDialog<({String name, HabitSchedule schedule})>(
+    final result = await showDialog<
+        ({String name, HabitSchedule schedule, TimeOfDay? reminder})>(
       context: context,
       builder: (_) => const _HabitDialog(),
     );
     if (result == null || !context.mounted) return;
     final repo = await ref.read(habitRepositoryProvider.future);
-    await repo.define(result.name, schedule: result.schedule);
+    final created = await repo.define(result.name, schedule: result.schedule);
+    if (result.reminder != null) {
+      await ref.read(notificationServiceProvider).setHabitReminder(
+            habitId: created.id,
+            habitName: created.name,
+            time: result.reminder,
+          );
+    }
+    ref.invalidate(habitOverviewProvider);
+    ref.invalidate(summariesProvider);
+  }
+
+  Future<void> _showEditDialog(
+    BuildContext context,
+    WidgetRef ref,
+    Habit habit,
+  ) async {
+    final existingReminder =
+        await ref.read(notificationServiceProvider).getHabitReminderTime(habit.id);
+    if (!context.mounted) return;
+
+    final result = await showDialog<
+        ({String name, HabitSchedule schedule, TimeOfDay? reminder})>(
+      context: context,
+      builder: (_) => _HabitDialog(
+        existing: habit,
+        existingReminder: existingReminder,
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    final repo = await ref.read(habitRepositoryProvider.future);
+    await repo.update(
+      habit.id,
+      name: result.name,
+      schedule: result.schedule,
+    );
+    await ref.read(notificationServiceProvider).setHabitReminder(
+          habitId: habit.id,
+          habitName: result.name,
+          time: result.reminder,
+        );
     ref.invalidate(habitOverviewProvider);
     ref.invalidate(summariesProvider);
   }
@@ -489,11 +531,17 @@ class _HabitTile extends ConsumerWidget {
                   PopupMenuButton<String>(
                     padding: EdgeInsets.zero,
                     onSelected: (value) {
-                      if (value == 'delete') {
+                      if (value == 'edit') {
+                        const HabitScreen()._showEditDialog(context, ref, habit);
+                      } else if (value == 'history') {
+                        _showDetailSheet(context, ref);
+                      } else if (value == 'delete') {
                         const HabitScreen()._delete(context, ref, habit);
                       }
                     },
                     itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Edit Habit')),
+                      PopupMenuItem(value: 'history', child: Text('Backfill Past Dates')),
                       PopupMenuItem(value: 'delete', child: Text('Delete Habit')),
                     ],
                   ),
@@ -598,16 +646,58 @@ class _HabitTile extends ConsumerWidget {
   }
 }
 
-/// Detailed statistics & calendar history bottom sheet.
-class _HabitDetailSheet extends StatelessWidget {
+/// Detailed statistics & interactive calendar history bottom sheet.
+class _HabitDetailSheet extends ConsumerStatefulWidget {
   const _HabitDetailSheet({required this.item});
 
   final _HabitOverviewItem item;
 
   @override
+  ConsumerState<_HabitDetailSheet> createState() => _HabitDetailSheetState();
+}
+
+class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
+  late Set<DateTime> _dates;
+
+  @override
+  void initState() {
+    super.initState();
+    _dates = Set<DateTime>.from(widget.item.allDates);
+  }
+
+  Future<void> _toggleDate(DateTime date) async {
+    final normalized = calendarDate(date);
+    final repo = await ref.read(habitRepositoryProvider.future);
+    if (_dates.contains(normalized)) {
+      await repo.unrecord(widget.item.habit.id, normalized);
+      setState(() => _dates.remove(normalized));
+    } else {
+      await repo.record(widget.item.habit.id, normalized);
+      setState(() => _dates.add(normalized));
+    }
+    ref.invalidate(habitOverviewProvider);
+    ref.invalidate(summariesProvider);
+  }
+
+  Future<void> _pickAnyPastDate() async {
+    final today = todayLocal();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: today,
+      firstDate: DateTime(2000),
+      lastDate: today,
+      helpText: 'TOGGLE COMPLETION FOR PAST DATE',
+    );
+    if (picked != null) {
+      await _toggleDate(picked);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final today = todayLocal();
+    final item = widget.item;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
@@ -686,13 +776,24 @@ class _HabitDetailSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 20),
-          Text(
-            'Past 28 Days Activity',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Past 28 Days (tap to toggle)',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('backfillPastDateBtn'),
+                onPressed: _pickAnyPastDate,
+                icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                label: const Text('Any Past Date'),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           // 4-week grid
@@ -701,30 +802,34 @@ class _HabitDetailSheet extends StatelessWidget {
             runSpacing: 6,
             children: List.generate(28, (index) {
               final day = calendarDate(today.subtract(Duration(days: 27 - index)));
-              final isDone = item.allDates.contains(day);
+              final isDone = _dates.contains(day);
               final isToday = isSameDay(day, today);
 
-              return Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  color: isDone
-                      ? Colors.green.shade600
-                      : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: isToday
-                      ? Border.all(color: theme.colorScheme.primary, width: 2)
-                      : null,
-                ),
-                child: Center(
-                  child: Text(
-                    '${day.day}',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: isToday || isDone ? FontWeight.bold : FontWeight.normal,
-                      color: isDone
-                          ? Colors.white
-                          : (isToday ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
+              return InkWell(
+                onTap: () => _toggleDate(day),
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    color: isDone
+                        ? Colors.green.shade600
+                        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                    border: isToday
+                        ? Border.all(color: theme.colorScheme.primary, width: 2)
+                        : null,
+                  ),
+                  child: Center(
+                    child: Text(
+                      '${day.day}',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: isToday || isDone ? FontWeight.bold : FontWeight.normal,
+                        color: isDone
+                            ? Colors.white
+                            : (isToday ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
+                      ),
                     ),
                   ),
                 ),
@@ -770,9 +875,12 @@ class _HabitDetailSheet extends StatelessWidget {
   }
 }
 
-/// Define-habit dialog with daily and weekly frequency selection.
+/// Define/Edit habit dialog with daily, weekly, custom, and reminder options.
 class _HabitDialog extends StatefulWidget {
-  const _HabitDialog();
+  const _HabitDialog({this.existing, this.existingReminder});
+
+  final Habit? existing;
+  final TimeOfDay? existingReminder;
 
   @override
   State<_HabitDialog> createState() => _HabitDialogState();
@@ -781,10 +889,32 @@ class _HabitDialog extends StatefulWidget {
 enum _HabitFreqMode { daily, weekly, custom }
 
 class _HabitDialogState extends State<_HabitDialog> {
-  final TextEditingController _controller = TextEditingController();
-  _HabitFreqMode _mode = _HabitFreqMode.daily;
-  final Set<int> _days = {DateTime.monday, DateTime.tuesday, DateTime.wednesday, DateTime.thursday, DateTime.friday};
+  late final TextEditingController _controller;
+  late _HabitFreqMode _mode;
+  late final Set<int> _days;
+  TimeOfDay? _reminderTime;
   String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _controller = TextEditingController(text: e?.name ?? '');
+    _reminderTime = widget.existingReminder;
+    if (e == null || e.schedule.type == ScheduleType.daily) {
+      _mode = _HabitFreqMode.daily;
+      _days = {
+        DateTime.monday,
+        DateTime.tuesday,
+        DateTime.wednesday,
+        DateTime.thursday,
+        DateTime.friday,
+      };
+    } else {
+      _days = Set<int>.from(e.schedule.daysOfWeek ?? const {});
+      _mode = _days.length < 5 ? _HabitFreqMode.custom : _HabitFreqMode.weekly;
+    }
+  }
 
   ScheduleType get _type =>
       _mode == _HabitFreqMode.daily ? ScheduleType.daily : ScheduleType.weekly;
@@ -810,13 +940,17 @@ class _HabitDialogState extends State<_HabitDialog> {
         ? const HabitSchedule.daily()
         : HabitSchedule.weekly(_days);
 
-    Navigator.of(context).pop((name: name, schedule: schedule));
+    Navigator.of(context).pop((
+      name: name,
+      schedule: schedule,
+      reminder: _reminderTime,
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add Habit'),
+      title: Text(widget.existing == null ? 'Add Habit' : 'Edit Habit'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -938,6 +1072,42 @@ class _HabitDialogState extends State<_HabitDialog> {
                 ],
               ),
             ],
+            const SizedBox(height: 14),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.notifications_active_outlined, size: 20),
+              title: Text(
+                _reminderTime == null
+                    ? 'No reminder'
+                    : 'Remind at ${_reminderTime!.format(context)}',
+                style: const TextStyle(fontSize: 13),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_reminderTime != null)
+                    IconButton(
+                      tooltip: 'Clear reminder',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() => _reminderTime = null),
+                    ),
+                  TextButton(
+                    key: const Key('habitReminderTimeBtn'),
+                    onPressed: () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime:
+                            _reminderTime ?? const TimeOfDay(hour: 8, minute: 0),
+                      );
+                      if (picked != null) {
+                        setState(() => _reminderTime = picked);
+                      }
+                    },
+                    child: Text(_reminderTime == null ? 'Set time' : 'Change'),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

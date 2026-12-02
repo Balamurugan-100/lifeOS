@@ -73,6 +73,27 @@ class HabitRepository {
         );
   }
 
+  /// Updates [name] and/or [schedule] for an existing habit.
+  Future<void> update(
+    String id, {
+    String? name,
+    HabitSchedule? schedule,
+  }) async {
+    final normalized = name != null ? normalizeHabitName(name) : null;
+    await (_db.update(_db.habits)..where((t) => t.id.equals(id))).write(
+          HabitsCompanion(
+            name: normalized != null ? Value(normalized) : const Value.absent(),
+            scheduleType: schedule != null
+                ? Value(schedule.type.name)
+                : const Value.absent(),
+            daysOfWeek: schedule != null
+                ? Value(_daysOfWeekCsv(schedule))
+                : const Value.absent(),
+            updatedAt: Value(utcNow()),
+          ),
+        );
+  }
+
   /// Soft-deletes the habit (tombstone for future sync).
   Future<void> delete(String id) async {
     await (_db.update(_db.habits)..where((t) => t.id.equals(id))).write(

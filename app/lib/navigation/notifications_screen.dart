@@ -44,16 +44,18 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     service.triggerLocalNotification(context, item);
   }
 
-  Future<void> _addCustomReminder() async {
-    final titleCtrl = TextEditingController();
-    final msgCtrl = TextEditingController();
-    TimeOfDay selectedTime = const TimeOfDay(hour: 18, minute: 0);
+  Future<void> _addOrEditCustomReminder([NotificationScheduleItem? existing]) async {
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final msgCtrl = TextEditingController(text: existing?.message ?? '');
+    TimeOfDay selectedTime = existing?.time ?? const TimeOfDay(hour: 18, minute: 0);
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Add Custom Reminder'),
+          title: Text(
+            existing == null ? 'Add Custom Reminder' : 'Edit Custom Reminder',
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -115,12 +117,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     msgCtrl.dispose();
 
     if (ok == true && title.isNotEmpty) {
-      await ref.read(notificationServiceProvider).addCustomReminder(
+      final service = ref.read(notificationServiceProvider);
+      if (existing != null) {
+        await service.updateSchedule(
+          existing.copyWith(
             title: title,
             message: msg.isEmpty ? 'Daily custom reminder' : msg,
             hour: selectedTime.hour,
             minute: selectedTime.minute,
-          );
+          ),
+        );
+      } else {
+        await service.addCustomReminder(
+          title: title,
+          message: msg.isEmpty ? 'Daily custom reminder' : msg,
+          hour: selectedTime.hour,
+          minute: selectedTime.minute,
+        );
+      }
       ref.invalidate(notificationsListProvider);
     }
   }
@@ -133,7 +147,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('addCustomReminderFab'),
-        onPressed: _addCustomReminder,
+        onPressed: () => _addOrEditCustomReminder(),
         icon: const Icon(Icons.add_alarm_rounded),
         label: const Text('Custom'),
       ),
@@ -314,6 +328,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (item.key.startsWith('custom_'))
+                      IconButton(
+                        tooltip: 'Edit reminder',
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        onPressed: () => _addOrEditCustomReminder(item),
+                      ),
+                    if (item.key.startsWith('custom_') ||
+                        item.key.startsWith('habit_'))
                       IconButton(
                         tooltip: 'Delete reminder',
                         icon: const Icon(Icons.delete_outline, size: 18),
