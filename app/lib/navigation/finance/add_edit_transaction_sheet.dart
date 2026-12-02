@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lifeos_core/lifeos_core.dart' show isoDate, todayLocal;
 import 'package:lifeos_finance/lifeos_finance.dart';
 
+import '../../app.dart';
 import 'category_icon_helper.dart';
+import 'manage_categories_sheet.dart';
 
-class AddEditTransactionSheet extends StatefulWidget {
+class AddEditTransactionSheet extends ConsumerStatefulWidget {
   const AddEditTransactionSheet({
     super.key,
     required this.accounts,
@@ -27,11 +30,12 @@ class AddEditTransactionSheet extends StatefulWidget {
   final String? initialNote;
 
   @override
-  State<AddEditTransactionSheet> createState() =>
+  ConsumerState<AddEditTransactionSheet> createState() =>
       _AddEditTransactionSheetState();
 }
 
-class _AddEditTransactionSheetState extends State<AddEditTransactionSheet> {
+class _AddEditTransactionSheetState
+    extends ConsumerState<AddEditTransactionSheet> {
   late TransactionType _type;
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
@@ -39,11 +43,13 @@ class _AddEditTransactionSheetState extends State<AddEditTransactionSheet> {
   String? _selectedToAccountId;
   late String _selectedCategoryId;
   late DateTime _selectedDate;
+  late List<FinanceCategory> _categories;
   String? _errorText;
 
   @override
   void initState() {
     super.initState();
+    _categories = List<FinanceCategory>.from(widget.categories);
     _type = widget.existing?.type ??
         widget.preselectedType ??
         TransactionType.expense;
@@ -157,7 +163,7 @@ class _AddEditTransactionSheetState extends State<AddEditTransactionSheet> {
         )
         .currencySymbol;
 
-    final availableCategories = widget.categories
+    final availableCategories = _categories
         .where((c) =>
             _type == TransactionType.transfer ||
             c.type.name == _type.name)
@@ -218,7 +224,7 @@ class _AddEditTransactionSheetState extends State<AddEditTransactionSheet> {
                   if (_type == TransactionType.transfer) {
                     _selectedCategoryId = 'cat_transfer';
                   } else {
-                    final cats = widget.categories
+                    final cats = _categories
                         .where((c) => c.type.name == _type.name)
                         .toList();
                     if (cats.isNotEmpty &&
@@ -332,13 +338,52 @@ class _AddEditTransactionSheetState extends State<AddEditTransactionSheet> {
 
             // Category Selector (if not transfer)
             if (_type != TransactionType.transfer) ...[
-              Text(
-                'Category',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Category',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  TextButton.icon(
+                    key: const Key('inlineAddCategoryBtn'),
+                    onPressed: () async {
+                      final catType = _type == TransactionType.income
+                          ? CategoryType.income
+                          : CategoryType.expense;
+                      final res = await showDialog<
+                          ({
+                            String name,
+                            CategoryType type,
+                            String iconName,
+                            String colorHex,
+                          })>(
+                        context: context,
+                        builder: (_) =>
+                            AddEditCategoryDialog(initialType: catType),
+                      );
+                      if (res == null) return;
+                      final repo =
+                          await ref.read(financeRepositoryProvider.future);
+                      final created = await repo.addCategory(
+                        name: res.name,
+                        type: res.type,
+                        iconName: res.iconName,
+                        colorHex: res.colorHex,
+                      );
+                      setState(() {
+                        _categories.add(created);
+                        _selectedCategoryId = created.id;
+                      });
+                    },
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('New'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               SizedBox(
                 height: 48,
                 child: ListView.separated(

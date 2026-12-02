@@ -12,6 +12,7 @@ import 'finance/add_edit_transaction_sheet.dart';
 import 'finance/budget_sheet.dart';
 import 'finance/category_icon_helper.dart';
 import 'finance/finance_preset.dart';
+import 'finance/manage_categories_sheet.dart';
 import 'finance/mutual_funds_section.dart';
 import 'finance/reconcile_wizard_screen.dart';
 import 'finance/salary_budget_planner_dialog.dart';
@@ -426,6 +427,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
       appBar: AppBar(
         title: const Text('Finance'),
         actions: [
+          IconButton(
+            key: const Key('manageCategoriesBtn'),
+            tooltip: 'Manage Categories',
+            icon: const Icon(Icons.category_outlined),
+            onPressed: () async {
+              await showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                showDragHandle: true,
+                builder: (_) => const ManageCategoriesSheet(),
+              );
+              _refresh();
+            },
+          ),
           IconButton(
             key: const Key('salaryPlannerBtn'),
             tooltip: 'Plan Salary Budget',
