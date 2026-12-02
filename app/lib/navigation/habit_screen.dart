@@ -801,6 +801,7 @@ class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
                 final monthDate = DateTime(today.year, today.month - monthOffset, 1);
                 final daysInMonth =
                     DateTime(monthDate.year, monthDate.month + 1, 0).day;
+                final leadingEmpty = monthDate.weekday - 1; // Mon=0..Sun=6
 
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 14),
@@ -815,12 +816,42 @@ class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: List.generate(daysInMonth, (dIdx) {
+                      Row(
+                        children: [
+                          for (final wd in _weekdayInitials)
+                            Expanded(
+                              child: Center(
+                                child: Text(
+                                  wd,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 7,
+                          mainAxisSpacing: 4,
+                          crossAxisSpacing: 4,
+                          childAspectRatio: 1.15,
+                        ),
+                        itemCount: leadingEmpty + daysInMonth,
+                        itemBuilder: (context, idx) {
+                          if (idx < leadingEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          final dayNum = idx - leadingEmpty + 1;
                           final day = calendarDate(
-                            DateTime(monthDate.year, monthDate.month, dIdx + 1),
+                            DateTime(monthDate.year, monthDate.month, dayNum),
                           );
                           final isFuture = day.isAfter(calendarDate(today));
                           final isDone = _dates.contains(day);
@@ -830,8 +861,6 @@ class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
                             onTap: isFuture ? null : () => _toggleDate(day),
                             borderRadius: BorderRadius.circular(6),
                             child: Container(
-                              width: 32,
-                              height: 32,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(6),
                                 color: isFuture
@@ -850,9 +879,9 @@ class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
                               ),
                               child: Center(
                                 child: Text(
-                                  '${dIdx + 1}',
+                                  '$dayNum',
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 10.5,
                                     fontWeight: isToday || isDone
                                         ? FontWeight.bold
                                         : FontWeight.normal,
@@ -869,7 +898,7 @@ class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
                               ),
                             ),
                           );
-                        }),
+                        },
                       ),
                     ],
                   ),
