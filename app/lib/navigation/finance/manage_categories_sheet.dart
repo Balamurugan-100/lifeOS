@@ -339,12 +339,11 @@ class _ManageCategoriesSheetState extends ConsumerState<ManageCategoriesSheet> {
                               icon: const Icon(Icons.edit_outlined, size: 18),
                               onPressed: () => _addOrEdit(cat),
                             ),
-                            if (!cat.isPredefined)
-                              IconButton(
-                                tooltip: 'Delete category',
-                                icon: const Icon(Icons.delete_outline, size: 18),
-                                onPressed: () => _delete(cat),
-                              ),
+                            IconButton(
+                              tooltip: 'Delete category',
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              onPressed: () => _delete(cat),
+                            ),
                           ],
                         ),
                       );
