@@ -102,6 +102,77 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
     _refresh();
   }
 
+  Future<void> _editAccount(Account existing) async {
+    final result = await showDialog<(
+      {
+        String name,
+        AccountType type,
+        String currency,
+        double initialBalance,
+        String colorHex,
+        String iconName,
+      }
+    )>(
+      context: context,
+      builder: (_) => AddEditAccountDialog(existing: existing),
+    );
+
+    if (result == null || !mounted) return;
+
+    final repo = await ref.read(financeRepositoryProvider.future);
+    await repo.updateAccount(
+      existing.id,
+      name: result.name,
+      type: result.type,
+      currencySymbol: result.currency,
+      initialBalance: result.initialBalance,
+      colorHex: result.colorHex,
+      iconName: result.iconName,
+    );
+    _refresh();
+  }
+
+  Future<void> _editTransaction(FinanceTransaction existing) async {
+    final repo = await ref.read(financeRepositoryProvider.future);
+    final accounts = await repo.getAccounts();
+    final categories = await repo.getCategories();
+    if (!mounted) return;
+
+    final result = await showModalBottomSheet<(
+      {
+        String accountId,
+        String? toAccountId,
+        TransactionType type,
+        String categoryId,
+        double amount,
+        DateTime date,
+        String? note,
+      }
+    )>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => AddEditTransactionSheet(
+        accounts: accounts,
+        categories: categories,
+        existing: existing,
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    await repo.updateTransaction(
+      existing.id,
+      accountId: result.accountId,
+      toAccountId: result.toAccountId,
+      type: result.type,
+      categoryId: result.categoryId,
+      amount: result.amount,
+      date: result.date,
+      note: result.note,
+    );
+    _refresh();
+  }
+
   Future<void> _addTransaction({
     String? preselectedAccountId,
     String? preselectedCategoryId,
@@ -373,8 +444,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           tabs: const [
-            Tab(text: 'Accounts', icon: Icon(Icons.account_balance_wallet_outlined)),
             Tab(text: 'Transactions', icon: Icon(Icons.receipt_long_outlined)),
+            Tab(text: 'Accounts', icon: Icon(Icons.account_balance_wallet_outlined)),
             Tab(text: 'Budgets', icon: Icon(Icons.pie_chart_outline)),
             Tab(text: 'Investments', icon: Icon(Icons.trending_up_rounded)),
           ],
@@ -383,7 +454,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
       floatingActionButton: FloatingActionButton(
         key: const Key('financeMainFab'),
         onPressed: () {
-          if (_tabController.index == 0) {
+          if (_tabController.index == 1) {
             _addAccount();
           } else {
             _addTransaction();
@@ -626,10 +697,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                   child: TabBarView(
                     controller: _tabController,
                     children: [
-                      // TAB 1: ACCOUNTS LIST
-                      _buildAccountsTab(context, accounts),
-
-                      // TAB 2: TRANSACTIONS LIST
+                      // TAB 1: TRANSACTIONS LIST
                       _buildTransactionsTab(
                         context,
                         transactions,
@@ -638,6 +706,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                         catById,
                         accById,
                       ),
+
+                      // TAB 2: ACCOUNTS LIST
+                      _buildAccountsTab(context, accounts),
 
                       // TAB 3: BUDGETS & INSIGHTS
                       _buildBudgetsTab(
@@ -696,9 +767,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
         final daysSinceReconcile = account.lastReconciledAt == null
             ? null
             : today.difference(account.lastReconciledAt!).inDays;
+        final isNewAccount =
+            daysSinceReconcile == null &&
+            today.difference(account.createdAt.toLocal()).inDays < 7;
 
         final isReconciledHealthy =
-            daysSinceReconcile != null && daysSinceReconcile < 7;
+            isNewAccount || (daysSinceReconcile != null && daysSinceReconcile < 7);
 
         return Card(
           elevation: 0,
@@ -816,11 +890,13 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    daysSinceReconcile == null
-                                        ? 'Reconcile'
-                                        : (daysSinceReconcile == 0
-                                            ? 'Reconciled'
-                                            : '${daysSinceReconcile}d ago'),
+                                    isNewAccount
+                                        ? 'Up to date'
+                                        : (daysSinceReconcile == null
+                                            ? 'Reconcile'
+                                            : (daysSinceReconcile == 0
+                                                ? 'Reconciled'
+                                                : '${daysSinceReconcile}d ago')),
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -835,13 +911,18 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                           ),
                         ],
                       ),
+                      IconButton(
+                        key: Key('edit-account-${account.id}'),
+                        tooltip: 'Edit account',
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _editAccount(account),
+                      ),
                     ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-        );
+            );
       },
     );
   }
@@ -1078,6 +1159,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                           ),
                         ),
                         child: ListTile(
+                          onTap: () => _editTransaction(tx),
                           leading: CircleAvatar(
                             backgroundColor: color.withValues(alpha: 0.15),
                             child: Icon(

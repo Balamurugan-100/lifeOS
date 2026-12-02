@@ -31,6 +31,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Finance'), findsOneWidget);
+    // Tab 1 is Transactions by default; switch to Accounts tab.
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
     expect(find.text('No accounts created yet'), findsOneWidget);
 
     // Open Add Account dialog
@@ -51,6 +54,7 @@ void main() {
     // Verify account is listed
     expect(find.text('HDFC Savings'), findsOneWidget);
     expect(find.text('₹10000.00'), findsWidgets);
+    expect(find.text('Up to date'), findsOneWidget);
   });
 
   testWidgets('Finance screen allows adding transactions and computes cashflow',
@@ -67,12 +71,6 @@ void main() {
     );
 
     await tester.pumpWidget(_financeApp(executor: executor));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Main Bank'), findsOneWidget);
-
-    // Switch to Transactions tab
-    await tester.tap(find.text('Transactions'));
     await tester.pumpAndSettle();
 
     expect(find.text('No transactions recorded'), findsOneWidget);
@@ -158,8 +156,10 @@ void main() {
       initialBalance: 1000,
     );
 
-    // Initial balance is 1000
+    // Initial balance is 1000; switch to Accounts tab
     await tester.pumpWidget(_financeApp(executor: executor));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accounts'));
     await tester.pumpAndSettle();
 
     // Open Wallet account detail

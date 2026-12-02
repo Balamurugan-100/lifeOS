@@ -66,7 +66,7 @@ class FinanceRepository {
             colorHex: Value(colorHex),
             iconName: Value(iconName),
             isArchived: const Value(false),
-            lastReconciledAt: const Value(null),
+            lastReconciledAt: Value(now),
             createdAt: now,
             updatedAt: now,
           ),
@@ -82,7 +82,7 @@ class FinanceRepository {
       colorHex: colorHex,
       iconName: iconName,
       isArchived: false,
-      lastReconciledAt: null,
+      lastReconciledAt: now,
       createdAt: now,
       updatedAt: now,
     );
