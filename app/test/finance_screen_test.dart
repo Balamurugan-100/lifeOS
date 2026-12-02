@@ -106,8 +106,10 @@ void main() {
       initialBalance: 3000,
     );
 
-    // Initial recorded balance is 3000
+    // Initial recorded balance is 3000; switch to Accounts tab
     await tester.pumpWidget(_financeApp(executor: executor));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accounts'));
     await tester.pumpAndSettle();
 
     // Tap account to open AccountDetailScreen

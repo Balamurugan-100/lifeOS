@@ -920,9 +920,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                       ),
                     ],
                   ),
-                ),
+                ],
               ),
-            );
+            ),
+          ),
+        );
       },
     );
   }
