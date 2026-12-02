@@ -658,6 +658,12 @@ class _HabitDetailSheet extends ConsumerStatefulWidget {
 
 class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
   late Set<DateTime> _dates;
+  int _monthsToShow = 12;
+
+  static const _monthNames = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
 
   @override
   void initState() {
@@ -677,20 +683,6 @@ class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
     }
     ref.invalidate(habitOverviewProvider);
     ref.invalidate(summariesProvider);
-  }
-
-  Future<void> _pickAnyPastDate() async {
-    final today = todayLocal();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: today,
-      firstDate: DateTime(2000),
-      lastDate: today,
-      helpText: 'TOGGLE COMPLETION FOR PAST DATE',
-    );
-    if (picked != null) {
-      await _toggleDate(picked);
-    }
   }
 
   @override
@@ -776,65 +768,114 @@ class _HabitDetailSheetState extends ConsumerState<_HabitDetailSheet> {
             ],
           ),
           const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Past 28 Days (tap to toggle)',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              TextButton.icon(
-                key: const Key('backfillPastDateBtn'),
-                onPressed: _pickAnyPastDate,
-                icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                label: const Text('Any Past Date'),
-              ),
-            ],
+          Text(
+            'History (scroll & tap any day to toggle)',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 10),
-          // 4-week grid
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: List.generate(28, (index) {
-              final day = calendarDate(today.subtract(Duration(days: 27 - index)));
-              final isDone = _dates.contains(day);
-              final isToday = isSameDay(day, today);
-
-              return InkWell(
-                onTap: () => _toggleDate(day),
-                borderRadius: BorderRadius.circular(6),
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    color: isDone
-                        ? Colors.green.shade600
-                        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                    border: isToday
-                        ? Border.all(color: theme.colorScheme.primary, width: 2)
-                        : null,
-                  ),
-                  child: Center(
-                    child: Text(
-                      '${day.day}',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: isToday || isDone ? FontWeight.bold : FontWeight.normal,
-                        color: isDone
-                            ? Colors.white
-                            : (isToday ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
+          SizedBox(
+            height: 260,
+            child: ListView.builder(
+              key: const Key('habitHistoryMonthList'),
+              itemCount: _monthsToShow + 1,
+              itemBuilder: (context, monthOffset) {
+                if (monthOffset == _monthsToShow) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: TextButton.icon(
+                        key: const Key('loadEarlierMonthsBtn'),
+                        onPressed: () =>
+                            setState(() => _monthsToShow += 12),
+                        icon: const Icon(Icons.history_rounded, size: 16),
+                        label: const Text('Load 12 earlier months'),
                       ),
                     ),
+                  );
+                }
+
+                final monthDate = DateTime(today.year, today.month - monthOffset, 1);
+                final daysInMonth =
+                    DateTime(monthDate.year, monthDate.month + 1, 0).day;
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_monthNames[monthDate.month - 1]} ${monthDate.year}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: List.generate(daysInMonth, (dIdx) {
+                          final day = calendarDate(
+                            DateTime(monthDate.year, monthDate.month, dIdx + 1),
+                          );
+                          final isFuture = day.isAfter(calendarDate(today));
+                          final isDone = _dates.contains(day);
+                          final isToday = isSameDay(day, today);
+
+                          return InkWell(
+                            onTap: isFuture ? null : () => _toggleDate(day),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(6),
+                                color: isFuture
+                                    ? theme.colorScheme.surfaceContainerHighest
+                                        .withValues(alpha: 0.15)
+                                    : (isDone
+                                        ? Colors.green.shade600
+                                        : theme.colorScheme.surfaceContainerHighest
+                                            .withValues(alpha: 0.45)),
+                                border: isToday
+                                    ? Border.all(
+                                        color: theme.colorScheme.primary,
+                                        width: 2,
+                                      )
+                                    : null,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '${dIdx + 1}',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: isToday || isDone
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    color: isFuture
+                                        ? theme.colorScheme.onSurfaceVariant
+                                            .withValues(alpha: 0.35)
+                                        : (isDone
+                                            ? Colors.white
+                                            : (isToday
+                                                ? theme.colorScheme.primary
+                                                : theme.colorScheme.onSurfaceVariant)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ],
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
           ),
         ],
       ),
